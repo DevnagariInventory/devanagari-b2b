@@ -1,10 +1,12 @@
 import { notFound } from "next/navigation";
 import InvoiceViewer from "@/components/invoices/InvoiceViewer";
 import { getInvoiceDetail } from "@/db/invoices";
+import { requireUser } from "@/lib/auth/current";
 
 export const dynamic = "force-dynamic";
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireUser();
   const { id } = await params;
   const invoiceId = Number(id);
   const invoice = Number.isInteger(invoiceId) ? await getInvoiceDetail(invoiceId) : null;

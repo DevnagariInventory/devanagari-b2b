@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft, Copy, Download, IndianRupee, Mail, MessageCircle, Pencil, Printer, Receipt, Trash2,
+  ArrowLeft, Copy, Download, IndianRupee, Mail, Pencil, Printer, Receipt, Trash2,
 } from "lucide-react";
+import WhatsAppIcon from "@/components/ui/WhatsAppIcon";
 import Modal from "@/components/ui/Modal";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import DataForm, { type FieldDef } from "@/components/ui/DataForm";
@@ -49,6 +50,17 @@ const payFields: FieldDef<keyof PaymentRaw>[] = [
   { key: "note", label: "Note", full: true, placeholder: "Optional" },
 ];
 
+/** The bill layouts that can be previewed, printed and downloaded. The first one is the default. */
+const FORMATS = [
+  { id: "selling", label: "Selling Invoice", query: "format=selling" },
+  { id: "a4", label: "Tax Invoice", query: "" },
+  { id: "modern", label: "Premium Invoice", query: "format=modern" },
+  { id: "classic", label: "Corporate Invoice", query: "format=classic" },
+  { id: "royal", label: "Royal Invoice", query: "format=royal" },
+] as const;
+type Format = (typeof FORMATS)[number]["id"];
+const FORMAT_KEY = "invoice-format"; // remembered in this browser
+
 /** "9876543210" or "09876543210" -> "919876543210" for wa.me links. */
 function whatsappNumber(mobile: string) {
   const digits = mobile.replace(/\D/g, "").replace(/^0+/, "");
@@ -61,7 +73,28 @@ export default function InvoiceViewer({ invoice: inv }: { invoice: ViewerInvoice
   const [dialog, setDialog] = useState<Dialog>(null);
   const close = () => setDialog(null);
 
-  const pdfUrl = `/invoices/${inv.id}/pdf`;
+  const [format, setFormat] = useState<Format>(FORMATS[0].id);
+  useEffect(() => {
+    try {
+      const saved = FORMATS.find((f) => f.id === window.localStorage.getItem(FORMAT_KEY));
+      if (saved) setFormat(saved.id);
+    } catch {
+      // Storage can be blocked; the default format is used.
+    }
+  }, []);
+  const chooseFormat = (id: Format) => {
+    setFormat(id);
+    try {
+      window.localStorage.setItem(FORMAT_KEY, id);
+    } catch {
+      // Not remembered, but still applied now.
+    }
+  };
+
+  const query = FORMATS.find((f) => f.id === format)!.query;
+  const base = `/invoices/${inv.id}/pdf`;
+  const pdfUrl = query ? `${base}?${query}` : base;
+  const downloadUrl = `${base}?${query ? `${query}&` : ""}download=1`;
   const message =
     `Hello ${inv.customer.name},\n` +
     `Invoice ${inv.number} dated ${formatDate(inv.date)} from ${inv.companyName}.\n` +
@@ -108,7 +141,7 @@ export default function InvoiceViewer({ invoice: inv }: { invoice: ViewerInvoice
             Thermal
           </a>
           <a href={whatsappHref} target="_blank" rel="noreferrer" className={outlineBtn}>
-            <MessageCircle className="h-5 w-5" />
+            <WhatsAppIcon className="h-5 w-5" />
             WhatsApp
           </a>
           <a href={mailHref} className={outlineBtn}>
@@ -119,7 +152,7 @@ export default function InvoiceViewer({ invoice: inv }: { invoice: ViewerInvoice
             <Copy className="h-5 w-5" />
             Duplicate
           </Link>
-          <a href={`${pdfUrl}?download=1`} className={outlineBtn}>
+          <a href={downloadUrl} className={outlineBtn}>
             <Download className="h-5 w-5" />
             Download
           </a>
@@ -133,9 +166,30 @@ export default function InvoiceViewer({ invoice: inv }: { invoice: ViewerInvoice
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-sm font-medium text-muted-foreground">Bill format</span>
+        <div role="group" aria-label="Bill format" className="flex flex-wrap gap-1 rounded-lg border border-border bg-card p-1">
+          {FORMATS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => chooseFormat(f.id)}
+              aria-pressed={format === f.id}
+              className={`h-9 rounded-md px-4 text-base font-medium ${
+                format === f.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <span className="text-sm text-muted-foreground">Preview, Print and Download use this format.</span>
+      </div>
+
       <div className="grid gap-4 xl:grid-cols-[minmax(0,860px)_1fr]">
         {/* The preview is the real PDF, so what you see here is exactly what gets downloaded or printed. */}
         <iframe
+          key={pdfUrl}
           ref={frame}
           title={`Invoice ${inv.number}`}
           src={`${pdfUrl}#toolbar=0&navpanes=0&view=FitH`}
@@ -145,22 +199,22 @@ export default function InvoiceViewer({ invoice: inv }: { invoice: ViewerInvoice
         <aside className="space-y-4 xl:max-w-[420px]">
           <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">{inv.number}</h2>
+              <h2 className="whitespace-nowrap text-lg font-semibold">{inv.number}</h2>
               <span className={`rounded-full px-3 py-1 text-sm font-medium capitalize ${STATUS_STYLE[inv.status]}`}>
                 {inv.status}
               </span>
             </div>
             <p className="mt-1 text-base text-muted-foreground">{inv.customer.name}</p>
-            <dl className="mt-4 space-y-2 text-base">
-              <div className="flex justify-between">
+            <dl className="mt-4 space-y-2 whitespace-nowrap text-base">
+              <div className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">Total</dt>
                 <dd className="font-semibold">{formatINR(inv.grandTotal)}</dd>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">Received</dt>
                 <dd>{formatINR(inv.paid)}</dd>
               </div>
-              <div className="flex justify-between border-t border-border pt-2">
+              <div className="flex justify-between gap-3 border-t border-border pt-2">
                 <dt className="text-muted-foreground">Balance due</dt>
                 <dd className={`font-semibold ${inv.balance > 0 ? "text-red-600" : "text-emerald-600"}`}>
                   {formatINR(inv.balance)}

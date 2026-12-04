@@ -3,7 +3,8 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Download, ExternalLink, MessageCircle, Printer, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, ExternalLink, Printer, Trash2 } from "lucide-react";
+import WhatsAppIcon from "@/components/ui/WhatsAppIcon";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { outlineBtn } from "@/components/ui/PageHeader";
 import type { ActionResult } from "@/lib/validation";
@@ -64,7 +65,7 @@ export default function DocViewer({ backHref, title, pdfUrl, summary, badge, wha
               rel="noreferrer"
               className={outlineBtn}
             >
-              <MessageCircle className="h-5 w-5" />
+              <WhatsAppIcon className="h-5 w-5" />
               WhatsApp
             </a>
           )}

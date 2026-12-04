@@ -37,12 +37,48 @@ export function parsePayment(raw: PaymentRaw) {
 }
 
 // ---------- Royalty payments (money paid to an author) ----------
-export type RoyaltyPaymentRaw = Omit<PaymentRaw, "reference">;
-export type RoyaltyPaymentInput = Omit<PaymentInput, "reference">;
+export type RoyaltyPaymentRaw = PaymentRaw;
+export const parseRoyaltyPayment = (raw: RoyaltyPaymentRaw) => parsePayment(raw);
 
-export function parseRoyaltyPayment(raw: RoyaltyPaymentRaw) {
-  const { errors, value } = parsePayment({ ...raw, reference: "" });
-  return { errors, value: { amount: value.amount, date: value.date, mode: value.mode, note: value.note } as RoyaltyPaymentInput };
+// ---------- Book entries (stock leaving or returning without an invoice) ----------
+export const ENTRY_TYPES = ["online", "retail", "return", "free", "damaged"] as const;
+export type EntryType = (typeof ENTRY_TYPES)[number];
+export const ENTRY_LABEL: Record<EntryType, string> = {
+  online: "Online sale", retail: "Retail / direct sale", return: "Return", free: "Free copy", damaged: "Damaged",
+};
+
+export interface BookEntryRaw {
+  type: string; productId: string; quantity: string; date: string;
+  channel: string; invoiceNumber: string; reference: string; note: string;
+}
+export interface BookEntryInput {
+  type: EntryType; productId: number; quantity: number; date: string;
+  channel: string; invoiceNumber: string; reference: string; note: string;
+}
+
+export function parseBookEntry(raw: BookEntryRaw) {
+  const errors: FieldErrors = {};
+  const value: BookEntryInput = {
+    type: raw.type as EntryType,
+    productId: Number(raw.productId),
+    quantity: num(raw.quantity),
+    date: raw.date.trim(),
+    channel: raw.channel.trim(),
+    // Only a return can point at an invoice.
+    invoiceNumber: raw.type === "return" ? raw.invoiceNumber.trim() : "",
+    reference: raw.reference.trim(),
+    note: raw.note.trim(),
+  };
+  if (!(ENTRY_TYPES as readonly string[]).includes(raw.type)) errors.type = "Select a type";
+  if (!Number.isInteger(value.productId) || value.productId <= 0) errors.productId = "Select a book";
+  if (!Number.isInteger(value.quantity) || value.quantity <= 0) errors.quantity = "Whole number above 0";
+  else if (value.quantity > 1_000_000) errors.quantity = "That's too large";
+  if (!isValidDate(value.date)) errors.date = "Enter a valid date";
+  if (value.channel.length > 60) errors.channel = "Keep it under 60 characters";
+  if (value.invoiceNumber.length > 30) errors.invoiceNumber = "Too long";
+  if (value.reference.length > 60) errors.reference = "Keep it under 60 characters";
+  if (value.note.length > 200) errors.note = "Keep the note under 200 characters";
+  return { errors, value };
 }
 
 // ---------- Expenses ----------

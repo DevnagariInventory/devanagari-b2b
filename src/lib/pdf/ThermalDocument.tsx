@@ -3,6 +3,7 @@ import type { InvoiceDetail } from "@/db/invoices";
 import { formatDate } from "@/lib/date";
 import { formatINR } from "@/lib/format";
 import { SANS } from "./fonts";
+import Logo, { hasLogo } from "./Logo";
 
 // 80 mm receipt paper (226.77 pt wide). The page is one continuous strip, so its height is estimated from the content.
 const WIDTH = 226.77;
@@ -28,6 +29,7 @@ function estimateHeight(inv: InvoiceDetail) {
   for (const it of inv.items) h += lines(it.name, 34) * 12 + 10;
   h += 100; // totals, payment lines
   h += lines(company.terms, 40) * 10 + 30; // terms + thank you
+  if (hasLogo()) h += 50;
   return Math.ceil(h) + 30; // slack so wrapped Hindi text never spills onto a second page
 }
 
@@ -37,6 +39,11 @@ export default function ThermalDocument({ invoice }: { invoice: InvoiceDetail })
   return (
     <Document title={`Receipt ${invoice.number}`} author={company.name}>
       <Page size={[WIDTH, estimateHeight(invoice)]} style={s.page}>
+        {hasLogo() ? (
+          <View style={{ alignItems: "center", marginBottom: 4 }}>
+            <Logo size={46} />
+          </View>
+        ) : null}
         <Text style={[s.center, s.bold, { fontSize: 12, lineHeight: 1.4 }]}>{company.name}</Text>
         {company.address ? <Text style={s.center}>{company.address}</Text> : null}
         {company.phone ? <Text style={s.center}>Ph: {company.phone}</Text> : null}

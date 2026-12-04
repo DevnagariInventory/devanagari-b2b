@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { audit } from "@/db/audit";
 import { checkLines, insertInvoiceTx, lineRows } from "@/db/invoice-write";
+import { returnedByProduct } from "@/db/royalty";
 import { moveStock } from "@/db/stock";
 import { customers, invoiceItems, invoices } from "@/db/schema";
 import { computeTotals } from "@/lib/invoice-math";
@@ -68,6 +69,19 @@ export async function updateInvoice(id: number, input: unknown): Promise<ActionR
   const lineErrors = await checkLines(value.items, oldQty);
   if (Object.keys(lineErrors).length) return { ok: false, errors: lineErrors };
 
+  // Copies already returned against this invoice must stay on it.
+  const returned = await returnedByProduct(id);
+  if (returned.size > 0) {
+    if (value.customerId !== existing.customerId) {
+      return { ok: false, errors: { customerId: "This invoice has returns, so the customer can't be changed" } };
+    }
+    for (const [pid, qty] of returned) {
+      if ((newQty.get(pid) ?? 0) < qty) {
+        return { ok: false, errors: { [FORM_ERROR]: `${qty} copies of a book were returned against this invoice; its quantity can't go below that.` } };
+      }
+    }
+  }
+
   // Money already received is managed through payments, not this form.
   const { grandTotal } = computeTotals(value.items);
   if (grandTotal < existing.paidAmount) {
@@ -88,7 +102,10 @@ export async function updateInvoice(id: number, input: unknown): Promise<ActionR
       await tx.insert(invoiceItems).values(lineRows(id, value.items));
       await tx
         .update(invoices)
-        .set({ customerId: value.customerId, date: value.date, paymentMode: value.paymentMode, total: grandTotal })
+        .set({
+          customerId: value.customerId, date: value.date, paymentMode: value.paymentMode, total: grandTotal,
+          transport: value.transport, bundles: value.bundles, orderNo: value.orderNo,
+        })
         .where(eq(invoices.id, id));
       await audit("update", "invoice", id, `Edited invoice ${existing.number} (total ${formatINR(grandTotal)})`, tx);
     });
@@ -107,6 +124,11 @@ export async function deleteInvoice(id: number): Promise<ActionResult> {
   if (no) return no;
   const [inv] = await db.select().from(invoices).where(eq(invoices.id, id));
   if (!inv) return { ok: false, errors: { [FORM_ERROR]: "This invoice no longer exists." } };
+
+  // Returned copies are already back in stock; deleting now would add them twice.
+  if ((await returnedByProduct(id)).size > 0) {
+    return { ok: false, errors: { [FORM_ERROR]: "This invoice has returns. Remove them on the Royalty page first." } };
+  }
 
   const items = await db.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, id));
   await db.transaction(async (tx) => {

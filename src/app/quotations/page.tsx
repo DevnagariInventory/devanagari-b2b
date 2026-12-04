@@ -5,11 +5,13 @@ import { listQuotations } from "@/db/quotations";
 import { QUOTE_STYLE } from "@/lib/quote-style";
 import { formatDate } from "@/lib/date";
 import { formatINR } from "@/lib/format";
+import { requireUser } from "@/lib/auth/current";
 
 export const metadata = { title: "Quotations · Devanagari Prakashan" };
 export const dynamic = "force-dynamic";
 
 export default async function QuotationsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string }> }) {
+  await requireUser();
   const { q = "", status = "" } = await searchParams;
   const needle = q.trim().toLowerCase();
   const rows = (await listQuotations()).filter(

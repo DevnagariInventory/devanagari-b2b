@@ -71,6 +71,9 @@ export async function insertInvoiceTx(tx: Tx, value: InvoiceInput, customerName:
       total: grandTotal,
       paidAmount: value.paidAmount,
       paymentMode: value.paymentMode,
+      transport: value.transport ?? "",
+      bundles: value.bundles ?? "",
+      orderNo: value.orderNo ?? "",
       createdAt: today(),
     })
     .returning();

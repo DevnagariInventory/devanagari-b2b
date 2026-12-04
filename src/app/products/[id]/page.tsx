@@ -10,15 +10,18 @@ import { formatDate } from "@/lib/date";
 import { formatINR } from "@/lib/format";
 import { discountPercent } from "@/lib/media";
 import { isValidEan13, splitTags } from "@/lib/validation";
+import { requireUser } from "@/lib/auth/current";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  await requireUser();
   const p = await getProductDetail(Number((await params).id));
   return { title: `${p?.name ?? "Product"} · Devanagari Prakashan` };
 }
 
 export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireUser();
   const { id } = await params;
   const productId = Number(id);
   const p = Number.isInteger(productId) ? await getProductDetail(productId) : null;

@@ -160,29 +160,35 @@ export async function getReport(type: ReportType, from: string, to: string): Pro
     }
 
     case "royalty": {
-      const rows = (await query<{ author: string; percent: number; units: number; sales: number }>(sql`
+      // Net copies = invoiced + online/retail - returns; royalty is on MRP, the same rule as the author ledger.
+      const rows = (await query<{ author: string; percent: number; units: number; royalty: number }>(sql`
+          with sold as (
+            select ii.product_id, ii.quantity as qty from invoice_items ii
+              join invoices i on i.id = ii.invoice_id where i.date between ${from} and ${to}
+            union all
+            select product_id, case when type = 'return' then -quantity else quantity end from book_entries
+              where type in ('online', 'retail', 'return') and date between ${from} and ${to}
+          )
           select a.name as author, a.royalty_percent as percent,
-            coalesce((select sum(ii.quantity)::int from invoice_items ii
-              join invoices i on i.id = ii.invoice_id join products p on p.id = ii.product_id
-              where p.author_id = a.id and i.date between ${from} and ${to}), 0) as units,
-            coalesce((select sum(ii.line_total)::float8 from invoice_items ii
-              join invoices i on i.id = ii.invoice_id join products p on p.id = ii.product_id
-              where p.author_id = a.id and i.date between ${from} and ${to}), 0) as sales
-          from authors a order by a.name`))
-        .map((r) => ({ ...r, percent: `${r.percent}%`, sales: round2(r.sales), royalty: round2((r.sales * r.percent) / 100) }));
+            coalesce(sum(s.qty), 0)::int as units,
+            coalesce(sum(s.qty * round((p.mrp * a.royalty_percent / 100)::numeric, 2)), 0)::float8 as royalty
+          from authors a
+            left join products p on p.author_id = a.id
+            left join sold s on s.product_id = p.id
+          group by a.id order by a.name`))
+        .map((r) => ({ ...r, percent: `${r.percent}%`, royalty: round2(r.royalty) }));
       return {
         title: REPORT_TYPES.royalty,
-        description: "Royalty earned by each author on sales in the period (before GST).",
+        description: "Royalty on MRP for net copies sold in the period (shops, online and retail, less returns).",
         usesRange: true,
         columns: [
           { key: "author", label: "Author", type: "text" },
           { key: "percent", label: "Rate", type: "text" },
-          { key: "units", label: "Copies sold", type: "number" },
-          { key: "sales", label: "Sales", type: "money" },
+          { key: "units", label: "Net copies sold", type: "number" },
           { key: "royalty", label: "Royalty earned", type: "money" },
         ],
         rows,
-        totals: { units: sum(rows, "units"), sales: sum(rows, "sales"), royalty: sum(rows, "royalty") },
+        totals: { units: sum(rows, "units"), royalty: sum(rows, "royalty") },
       };
     }
   }

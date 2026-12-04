@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { audit } from "@/db/audit";
 import { moveStock } from "@/db/stock";
-import { authors, categories, invoiceItems, printOrders, productImages, products } from "@/db/schema";
+import { authors, bookEntries, categories, invoiceItems, printOrders, productImages, products } from "@/db/schema";
 import { today } from "@/lib/date";
 import { deleteImage } from "@/lib/imagekit";
 import {
@@ -90,9 +90,10 @@ export async function deleteProduct(id: number): Promise<ActionResult> {
   const [product] = await db.select().from(products).where(eq(products.id, id));
   if (!product) return { ok: true };
 
-  const [[used], [printed]] = await Promise.all([
+  const [[used], [printed], [entered]] = await Promise.all([
     db.select({ n: count() }).from(invoiceItems).where(eq(invoiceItems.productId, id)),
     db.select({ n: count() }).from(printOrders).where(eq(printOrders.productId, id)),
+    db.select({ n: count() }).from(bookEntries).where(eq(bookEntries.productId, id)),
   ]);
   if (used.n > 0) {
     return {
@@ -104,6 +105,13 @@ export async function deleteProduct(id: number): Promise<ActionResult> {
     return {
       ok: false,
       errors: { [FORM_ERROR]: "This product has print orders, so it can't be deleted. Set it to Inactive instead." },
+    };
+  }
+
+  if (entered.n > 0) {
+    return {
+      ok: false,
+      errors: { [FORM_ERROR]: "This product has online sale or return entries, so it can't be deleted. Set it to Inactive instead." },
     };
   }
 

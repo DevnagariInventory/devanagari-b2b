@@ -4,6 +4,7 @@ import { REPORT_TYPES, getReport, type Cell, type Column } from "@/db/reports";
 import { formatDate } from "@/lib/date";
 import { formatINR } from "@/lib/format";
 import { readReportParams } from "@/lib/report-params";
+import { requireAdmin } from "@/lib/auth/current";
 
 export const metadata = { title: "Reports · Devanagari Prakashan" };
 export const dynamic = "force-dynamic";
@@ -21,6 +22,7 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<{ type?: string; from?: string; to?: string }>;
 }) {
+  await requireAdmin();
   const { type, from, to } = readReportParams(await searchParams);
   const report = await getReport(type, from, to);
   const qs = new URLSearchParams({ type, from, to }).toString();

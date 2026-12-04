@@ -4,11 +4,13 @@ import { customerLines, pdfResponse } from "@/db/documents";
 import { getQuotationDetail } from "@/db/quotations";
 import { formatDate } from "@/lib/date";
 import { formatINR } from "@/lib/format";
+import { denied } from "@/lib/auth/current";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  if (await denied("staff")) return new Response("Forbidden", { status: 403 });
   const { id } = await ctx.params;
   const qid = Number(id);
   const d = Number.isInteger(qid) ? await getQuotationDetail(qid) : null;

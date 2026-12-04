@@ -1,10 +1,22 @@
 import RoyaltyView from "@/components/royalty/RoyaltyView";
-import { listRoyalty, listRoyaltyPayments } from "@/db/royalty";
+import { listProducts } from "@/db/queries";
+import { listBookEntries, listRoyalty, listRoyaltyPayments } from "@/db/royalty";
+import { requireAdmin } from "@/lib/auth/current";
 
 export const metadata = { title: "Royalty · Devanagari Prakashan" };
 export const dynamic = "force-dynamic";
 
 export default async function RoyaltyPage() {
-  const [rows, payments] = await Promise.all([listRoyalty(), listRoyaltyPayments()]);
-  return <RoyaltyView rows={rows} payments={payments} />;
+  await requireAdmin();
+  const [rows, payments, entries, books] = await Promise.all([
+    listRoyalty(), listRoyaltyPayments(), listBookEntries(), listProducts(),
+  ]);
+  return (
+    <RoyaltyView
+      rows={rows}
+      payments={payments}
+      entries={entries}
+      books={books.map((b) => ({ id: b.id, name: b.name, sku: b.sku, stock: b.stock }))}
+    />
+  );
 }

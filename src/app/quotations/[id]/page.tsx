@@ -3,7 +3,7 @@ import DocViewer from "@/components/ui/DocViewer";
 import QuotationActions from "@/components/quotations/QuotationActions";
 import { deleteQuotation } from "@/app/quotations/actions";
 import { getQuotationDetail } from "@/db/quotations";
-import { getUser } from "@/lib/auth/current";
+import { requireUser } from "@/lib/auth/current";
 import { formatDate } from "@/lib/date";
 import { formatINR } from "@/lib/format";
 import { QUOTE_STYLE } from "@/lib/quote-style";
@@ -11,11 +11,11 @@ import { QUOTE_STYLE } from "@/lib/quote-style";
 export const dynamic = "force-dynamic";
 
 export default async function QuotationPage({ params }: { params: Promise<{ id: string }> }) {
+  const me = await requireUser();
   const { id } = await params;
   const qid = Number(id);
   const d = Number.isInteger(qid) ? await getQuotationDetail(qid) : null;
   if (!d) notFound();
-  const me = await getUser();
   const { quotation: q } = d;
 
   return (

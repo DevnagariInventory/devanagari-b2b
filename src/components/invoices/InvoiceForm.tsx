@@ -59,6 +59,9 @@ export default function InvoiceForm({ kind = "invoice", invoiceId, number, initi
     date: initial.date,
     paymentMode: initial.paymentMode,
     paidAmount: initial.paidAmount,
+    transport: initial.transport ?? "",
+    bundles: initial.bundles ?? "",
+    orderNo: initial.orderNo ?? "",
     validUntil: initial.validUntil ?? "",
     notes: initial.notes ?? "",
   });
@@ -196,6 +199,21 @@ export default function InvoiceForm({ kind = "invoice", invoiceId, number, initi
               />
             </Field>
           )}
+          {!isQuote &&
+            ([
+              ["transport", "Transport", "e.g. Hanswahini transport"],
+              ["bundles", "Bundles", "e.g. 1"],
+              ["orderNo", "Order no.", "e.g. 006"],
+            ] as const).map(([key, label, hint]) => (
+              <Field key={key} label={label} error={errors[key]}>
+                <input
+                  value={head[key]}
+                  onChange={(e) => setHead({ ...head, [key]: e.target.value })}
+                  placeholder={hint}
+                  className={inputCls(errors[key])}
+                />
+              </Field>
+            ))}
         </div>
       </div>
 

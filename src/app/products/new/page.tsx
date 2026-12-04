@@ -4,11 +4,13 @@ import ProductEditor from "@/components/products/ProductEditor";
 import PageHeader from "@/components/ui/PageHeader";
 import { listAuthors, listCategories } from "@/db/queries";
 import { emptyProductRaw } from "@/lib/product-form";
+import { requireUser } from "@/lib/auth/current";
 
 export const metadata = { title: "Add Product · Devanagari Prakashan" };
 export const dynamic = "force-dynamic";
 
 export default async function NewProductPage() {
+  await requireUser();
   const [categoryRows, authorRows] = await Promise.all([listCategories(), listAuthors()]);
   const categories = categoryRows.map(({ id, name }) => ({ id, name }));
   const authors = authorRows.map(({ id, name }) => ({ id, name }));

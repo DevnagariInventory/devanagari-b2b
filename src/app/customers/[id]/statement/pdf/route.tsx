@@ -4,6 +4,7 @@ import { customerLines, pdfResponse } from "@/db/documents";
 import { getStatement } from "@/db/statements";
 import { formatDate, fyStart, today } from "@/lib/date";
 import { formatINR } from "@/lib/format";
+import { denied } from "@/lib/auth/current";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,6 +12,7 @@ export const runtime = "nodejs";
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  if (await denied("staff")) return new Response("Forbidden", { status: 403 });
   const { id } = await ctx.params;
   const sp = new URL(req.url).searchParams;
   const from = sp.get("from") && ISO.test(sp.get("from")!) ? sp.get("from")! : fyStart();

@@ -1,30 +1,62 @@
 "use client";
 
 import { useState } from "react";
-import { Coins, IndianRupee, Trash2, Wallet } from "lucide-react";
+import Link from "next/link";
+import { Coins, IndianRupee, Plus, Trash2, Wallet } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import DataForm, { type FieldDef } from "@/components/ui/DataForm";
-import PageHeader, { iconBtnDanger, primaryBtn } from "@/components/ui/PageHeader";
+import PageHeader, { iconBtnDanger, outlineBtn, primaryBtn } from "@/components/ui/PageHeader";
 import StatCard from "@/components/dashboard/StatCard";
-import { deleteRoyaltyPayment, payRoyalty } from "@/app/royalty/actions";
-import type { RoyaltyPaymentRow, RoyaltyRow } from "@/db/royalty";
+import { addBookEntry, deleteBookEntry, deleteRoyaltyPayment, payRoyalty } from "@/app/royalty/actions";
+import type { BookEntryRow, RoyaltyPaymentRow, RoyaltyRow } from "@/db/royalty";
 import { formatDate, today } from "@/lib/date";
 import { formatINR } from "@/lib/format";
 import { cap } from "@/lib/labels";
 import { PAYMENT_MODES } from "@/lib/validation";
-import { parseRoyaltyPayment, type RoyaltyPaymentRaw } from "@/lib/validation-ops";
+import {
+  ENTRY_LABEL, ENTRY_TYPES, parseBookEntry, parseRoyaltyPayment, type BookEntryRaw, type RoyaltyPaymentRaw,
+} from "@/lib/validation-ops";
 
 const fields: FieldDef<keyof RoyaltyPaymentRaw>[] = [
   { key: "amount", label: "Amount (₹) *", inputMode: "decimal" },
   { key: "date", label: "Date *", type: "date" },
   { key: "mode", label: "Payment mode *", type: "select", options: PAYMENT_MODES.map((m) => ({ value: m, label: cap(m) })) },
-  { key: "note", label: "Note", placeholder: "Optional" },
+  { key: "reference", label: "Voucher / UTR / cheque no.", placeholder: "Optional" },
+  { key: "note", label: "Remarks", placeholder: "Optional", full: true },
 ];
 
-export default function RoyaltyView({ rows, payments }: { rows: RoyaltyRow[]; payments: RoyaltyPaymentRow[] }) {
+type BookOption = { id: number; name: string; sku: string; stock: number };
+
+const entryFields = (books: BookOption[]): FieldDef<keyof BookEntryRaw>[] => [
+  { key: "type", label: "Type *", type: "select", options: ENTRY_TYPES.map((t) => ({ value: t, label: ENTRY_LABEL[t] })) },
+  {
+    key: "productId", label: "Book *", type: "select",
+    options: [
+      { value: "", label: "Select a book" },
+      ...books.map((b) => ({ value: String(b.id), label: `${b.name} (${b.sku}) · ${b.stock} in stock` })),
+    ],
+  },
+  { key: "quantity", label: "Copies *", inputMode: "numeric" },
+  { key: "date", label: "Date *", type: "date" },
+  { key: "channel", label: "Channel", suggestions: ["Amazon", "Flipkart", "Website", "Book fair", "Office counter"] },
+  { key: "reference", label: "Order / reference no.", placeholder: "Optional" },
+  { key: "invoiceNumber", label: "Invoice no. (shop / distributor returns only)", placeholder: "e.g. DP-01000", full: true },
+  { key: "note", label: "Note", placeholder: "Optional", full: true },
+];
+
+export default function RoyaltyView({
+  rows, payments, entries, books,
+}: {
+  rows: RoyaltyRow[];
+  payments: RoyaltyPaymentRow[];
+  entries: BookEntryRow[];
+  books: BookOption[];
+}) {
   const [paying, setPaying] = useState<RoyaltyRow | null>(null);
   const [removing, setRemoving] = useState<RoyaltyPaymentRow | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [removingEntry, setRemovingEntry] = useState<BookEntryRow | null>(null);
 
   const totals = rows.reduce(
     (t, r) => ({ earned: t.earned + r.earned, paid: t.paid + r.paid, due: t.due + Math.max(r.due, 0) }),
@@ -33,10 +65,15 @@ export default function RoyaltyView({ rows, payments }: { rows: RoyaltyRow[]; pa
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Authors" title="Royalty" />
+      <PageHeader eyebrow="Authors" title="Royalty">
+        <button onClick={() => setAdding(true)} className={primaryBtn}>
+          <Plus className="h-5 w-5" />
+          Online sale / return
+        </button>
+      </PageHeader>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Royalty earned" value={formatINR(totals.earned)} icon={Coins} tone="blue" hint="on sales before GST" />
+        <StatCard label="Royalty earned" value={formatINR(totals.earned)} icon={Coins} tone="blue" hint="On MRP" />
         <StatCard label="Paid to authors" value={formatINR(totals.paid)} icon={Wallet} tone="green" />
         <StatCard label="Due to authors" value={formatINR(totals.due)} icon={IndianRupee} tone="amber" />
       </div>
@@ -44,11 +81,11 @@ export default function RoyaltyView({ rows, payments }: { rows: RoyaltyRow[]; pa
       <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
         <h2 className="mb-3 px-1 text-lg font-semibold">By author</h2>
         <div className="overflow-x-auto">
-          <table className="rtable w-full min-w-[860px] text-left text-base">
+          <table className="rtable w-full min-w-[900px] text-left text-base">
             <thead>
               <tr className="bg-muted text-sm uppercase tracking-wider text-muted-foreground">
-                {["Author", "Rate", "Copies sold", "Sales", "Royalty earned", "Paid", "Due"].map((h) => (
-                  <th key={h} className="px-4 py-3 font-medium first:rounded-l-lg">{h}</th>
+                {["Author", "Rate", "B2B", "Online", "Net sold", "Earned", "Paid", "Due"].map((h) => (
+                  <th key={h} className="whitespace-nowrap px-3 py-3 font-medium first:rounded-l-lg">{h}</th>
                 ))}
                 <th className="rounded-r-lg px-4 py-3" aria-label="Actions" />
               </tr>
@@ -56,29 +93,35 @@ export default function RoyaltyView({ rows, payments }: { rows: RoyaltyRow[]; pa
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className="border-b border-border last:border-0 hover:bg-muted/50">
-                  <td className="px-4 py-3 font-semibold">{r.name}</td>
-                  <td className="px-4 py-3">{r.percent}%</td>
-                  <td className="px-4 py-3">{r.units}</td>
-                  <td className="whitespace-nowrap px-4 py-3">{formatINR(r.sales)}</td>
-                  <td className="whitespace-nowrap px-4 py-3">{formatINR(r.earned)}</td>
-                  <td className="whitespace-nowrap px-4 py-3">{formatINR(r.paid)}</td>
-                  <td className={`whitespace-nowrap px-4 py-3 font-semibold ${r.due > 0 ? "text-red-600" : "text-emerald-600"}`}>
+                  <td className="whitespace-nowrap px-3 py-3 font-semibold">{r.name}</td>
+                  <td className="px-3 py-3">{r.percent}%</td>
+                  <td className="px-3 py-3">{r.b2b}</td>
+                  <td className="px-3 py-3">{r.direct}</td>
+                  <td className="px-3 py-3 font-semibold">{r.units}</td>
+                  <td className="whitespace-nowrap px-3 py-3">{formatINR(r.earned)}</td>
+                  <td className="whitespace-nowrap px-3 py-3">{formatINR(r.paid)}</td>
+                  <td className={`whitespace-nowrap px-3 py-3 font-semibold ${r.due > 0 ? "text-red-600" : "text-emerald-600"}`}>
                     {formatINR(Math.max(r.due, 0))}
                   </td>
-                  <td className="px-4 py-3 text-right">
-                    <button
-                      onClick={() => setPaying(r)}
-                      disabled={r.due <= 0}
-                      className={primaryBtn + " ml-auto !h-10 !px-4 disabled:cursor-not-allowed disabled:opacity-40"}
-                    >
-                      Pay
-                    </button>
+                  <td className="px-3 py-3">
+                    <div className="flex justify-end gap-2">
+                      <Link href={`/royalty/${r.id}`} className={outlineBtn + " !h-10"}>
+                        Ledger
+                      </Link>
+                      <button
+                        onClick={() => setPaying(r)}
+                        disabled={r.due <= 0}
+                        className={primaryBtn + " !h-10 !px-4 disabled:cursor-not-allowed disabled:opacity-40"}
+                      >
+                        Pay
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={9} className="px-4 py-12 text-center text-muted-foreground">
                     No authors yet. Add authors and link them to books to track royalty.
                   </td>
                 </tr>
@@ -94,8 +137,8 @@ export default function RoyaltyView({ rows, payments }: { rows: RoyaltyRow[]; pa
           <table className="rtable w-full min-w-[640px] text-left text-base">
             <thead>
               <tr className="bg-muted text-sm uppercase tracking-wider text-muted-foreground">
-                {["Date", "Author", "Mode", "Note", "Amount"].map((h) => (
-                  <th key={h} className="px-4 py-3 font-medium first:rounded-l-lg">{h}</th>
+                {["Date", "Author", "Mode", "Voucher / UTR", "Remarks", "Amount"].map((h) => (
+                  <th key={h} className="whitespace-nowrap px-4 py-3 font-medium first:rounded-l-lg">{h}</th>
                 ))}
                 <th className="rounded-r-lg px-4 py-3" aria-label="Actions" />
               </tr>
@@ -104,8 +147,9 @@ export default function RoyaltyView({ rows, payments }: { rows: RoyaltyRow[]; pa
               {payments.map((p) => (
                 <tr key={p.id} className="border-b border-border last:border-0 hover:bg-muted/50">
                   <td className="whitespace-nowrap px-4 py-3">{formatDate(p.date)}</td>
-                  <td className="px-4 py-3 font-semibold">{p.authorName}</td>
+                  <td className="whitespace-nowrap px-4 py-3 font-semibold">{p.authorName}</td>
                   <td className="px-4 py-3 capitalize">{p.mode}</td>
+                  <td className="px-4 py-3">{p.reference || "—"}</td>
                   <td className="px-4 py-3 text-muted-foreground">{p.note || "—"}</td>
                   <td className="whitespace-nowrap px-4 py-3 font-semibold">{formatINR(p.amount)}</td>
                   <td className="px-4 py-3 text-right">
@@ -117,7 +161,7 @@ export default function RoyaltyView({ rows, payments }: { rows: RoyaltyRow[]; pa
               ))}
               {payments.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">No royalty paid yet.</td>
+                  <td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">No royalty paid yet.</td>
                 </tr>
               )}
             </tbody>
@@ -125,12 +169,94 @@ export default function RoyaltyView({ rows, payments }: { rows: RoyaltyRow[]; pa
         </div>
       </div>
 
+      <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+        <h2 className="mb-3 px-1 text-lg font-semibold">Online sales, returns, free and damaged copies</h2>
+        <div className="overflow-x-auto">
+          <table className="rtable w-full min-w-[760px] text-left text-base">
+            <thead>
+              <tr className="bg-muted text-sm uppercase tracking-wider text-muted-foreground">
+                {["Date", "Type", "Book", "Copies", "Channel / reference"].map((h) => (
+                  <th key={h} className="whitespace-nowrap px-4 py-3 font-medium first:rounded-l-lg">{h}</th>
+                ))}
+                <th className="rounded-r-lg px-4 py-3" aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((e) => (
+                <tr key={e.id} className="border-b border-border last:border-0 hover:bg-muted/50">
+                  <td className="whitespace-nowrap px-4 py-3">{formatDate(e.date)}</td>
+                  <td className="whitespace-nowrap px-4 py-3">{ENTRY_LABEL[e.type]}</td>
+                  <td className="whitespace-nowrap px-4 py-3 font-semibold">{e.book}</td>
+                  <td className="px-4 py-3">{e.quantity}</td>
+                  <td className="px-4 py-3 text-muted-foreground">
+                    {[e.invoiceNumber, e.channel, e.reference, e.note].filter(Boolean).join(" · ") || "—"}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <button onClick={() => setRemovingEntry(e)} aria-label="Remove entry" className={iconBtnDanger}>
+                      <Trash2 className="h-[18px] w-[18px]" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {entries.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">
+                    Nothing yet. Add online sales here so they count towards royalty.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <Modal open={adding} title="Online Sale / Return" onClose={() => setAdding(false)} wide>
+        {adding && (
+          <DataForm<BookEntryRaw>
+            fields={entryFields(books)}
+            initial={{
+              type: "online", productId: "", quantity: "1", date: today(),
+              channel: "", invoiceNumber: "", reference: "", note: "",
+            }}
+            parse={parseBookEntry}
+            submitLabel="Save"
+            onCancel={() => setAdding(false)}
+            footerNote={
+              <p className="text-sm text-muted-foreground">
+                A return here updates stock and royalty only. It does not change what the customer owes on the invoice.
+              </p>
+            }
+            onSubmit={async (raw) => {
+              const res = await addBookEntry(raw);
+              if (res.ok) setAdding(false);
+              return res;
+            }}
+          />
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        open={removingEntry !== null}
+        title="Remove Entry"
+        confirmLabel="Remove"
+        message={
+          removingEntry ? (
+            <>
+              Remove this {ENTRY_LABEL[removingEntry.type].toLowerCase()} of {removingEntry.quantity} copies of{" "}
+              {removingEntry.book}? Stock and royalty go back to what they were.
+            </>
+          ) : null
+        }
+        onConfirm={() => (removingEntry ? deleteBookEntry(removingEntry.id) : Promise.resolve({ ok: true as const }))}
+        onClose={() => setRemovingEntry(null)}
+      />
+
       <Modal open={paying !== null} title={paying ? `Pay Royalty · ${paying.name}` : ""} onClose={() => setPaying(null)}>
         {paying && (
           <DataForm<RoyaltyPaymentRaw>
             key={paying.id}
             fields={fields}
-            initial={{ amount: String(paying.due), date: today(), mode: "bank", note: "" }}
+            initial={{ amount: String(paying.due), date: today(), mode: "bank", reference: "", note: "" }}
             parse={parseRoyaltyPayment}
             submitLabel="Record Payment"
             onCancel={() => setPaying(null)}

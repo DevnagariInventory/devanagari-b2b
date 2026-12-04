@@ -3,6 +3,7 @@ import type { InvoiceDetail } from "@/db/invoices";
 import { formatDate } from "@/lib/date";
 import { formatINR } from "@/lib/format";
 import { SANS, SERIF } from "./fonts";
+import Logo from "./Logo";
 
 // ---------- Styles ----------
 const INK = "#111827";
@@ -69,9 +70,14 @@ export default function InvoiceDocument({ invoice, qrDataUrl }: { invoice: Invoi
         {/* Header */}
         <View style={s.between}>
           <View style={{ maxWidth: 320 }}>
-            <View style={s.logo}>
-              <Text style={s.logoGlyph}>द</Text>
-            </View>
+            <Logo
+              size={52}
+              fallback={
+                <View style={s.logo}>
+                  <Text style={s.logoGlyph}>द</Text>
+                </View>
+              }
+            />
             <Text style={s.company}>{company.name}</Text>
             {company.address ? <Text style={s.small}>{company.address}</Text> : null}
             {contact ? <Text style={s.small}>{contact}</Text> : null}

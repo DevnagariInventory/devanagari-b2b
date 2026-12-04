@@ -1,7 +1,7 @@
 import { db } from "@/db";
 import { audit } from "@/db/audit";
 import {
-  auditLogs, authors, categories, company, customers, expenses, invoiceItems,
+  auditLogs, authors, bookEntries, categories, company, customers, expenses, invoiceItems,
   invoices, payments, printOrders, printingPresses, productImages, products, quotationItems, quotations,
   royaltyPayments, stockMovements,
 } from "@/db/schema";
@@ -33,6 +33,7 @@ export async function GET() {
         stockMovements: await tx.select().from(stockMovements),
         expenses: await tx.select().from(expenses),
         royaltyPayments: await tx.select().from(royaltyPayments),
+        bookEntries: await tx.select().from(bookEntries),
         printingPresses: await tx.select().from(printingPresses),
         printOrders: await tx.select().from(printOrders),
         quotations: await tx.select().from(quotations),

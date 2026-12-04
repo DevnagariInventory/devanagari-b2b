@@ -6,6 +6,7 @@ import { getInvoiceForEdit, nextInvoiceNumber } from "@/db/invoices";
 import { listCustomers, listProducts } from "@/db/queries";
 import { today } from "@/lib/date";
 import type { InvoiceRaw } from "@/lib/validation";
+import { requireUser } from "@/lib/auth/current";
 
 export const metadata = { title: "New Invoice · Devanagari Prakashan" };
 export const dynamic = "force-dynamic";
@@ -13,6 +14,7 @@ export const dynamic = "force-dynamic";
 type Search = { from?: string; product?: string; customer?: string };
 
 export default async function NewInvoicePage({ searchParams }: { searchParams: Promise<Search> }) {
+  await requireUser();
   const { from, product, customer } = await searchParams;
   const [products, allCustomers, number] = await Promise.all([listProducts(), listCustomers(), nextInvoiceNumber()]);
   const customers = allCustomers

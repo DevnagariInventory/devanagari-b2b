@@ -82,6 +82,10 @@ export const invoices = pgTable("invoices", {
   total: doublePrecision("total").notNull(),
   paidAmount: doublePrecision("paid_amount").notNull().default(0),
   paymentMode: text("payment_mode", { enum: ["cash", "upi", "bank", "cheque"] }).notNull().default("cash"),
+  // Dispatch details printed on the selling invoice
+  transport: text("transport").notNull().default(""),
+  bundles: text("bundles").notNull().default(""),
+  orderNo: text("order_no").notNull().default(""),
   createdAt: text("created_at").notNull(),
 });
 
@@ -122,7 +126,10 @@ export const stockMovements = pgTable("stock_movements", {
     .notNull()
     .references(() => products.id, { onDelete: "cascade" }),
   type: text("type", {
-    enum: ["sale", "sale_edit", "sale_void", "purchase", "adjustment", "print_receipt", "return"],
+    enum: [
+      "sale", "sale_edit", "sale_void", "purchase", "adjustment", "print_receipt", "return",
+      "direct_sale", "free", "damaged", "entry_void",
+    ],
   }).notNull(),
   quantity: integer("quantity").notNull(), // signed: + adds stock, - removes it
   balance: integer("balance").notNull(),
@@ -149,9 +156,30 @@ export const royaltyPayments = pgTable("royalty_payments", {
   amount: doublePrecision("amount").notNull(),
   date: text("date").notNull(),
   mode: text("mode", { enum: ["cash", "upi", "bank", "cheque"] }).notNull().default("bank"),
+  reference: text("reference").notNull().default(""), // UTR / cheque / voucher number
   note: text("note").notNull().default(""),
   createdAt: text("created_at").notNull(),
 });
+
+/**
+ * Copies that leave (or come back to) stock without an invoice: online and retail sales, free and damaged copies,
+ * and returns. A return with an invoiceId came back from a shop or distributor; without one, from a direct sale.
+ */
+export const bookEntries = pgTable("book_entries", {
+  id: serial("id").primaryKey(),
+  productId: integer("product_id")
+    .notNull()
+    .references(() => products.id, { onDelete: "restrict" }),
+  invoiceId: integer("invoice_id").references(() => invoices.id, { onDelete: "restrict" }),
+  type: text("type", { enum: ["online", "retail", "return", "free", "damaged"] }).notNull(),
+  quantity: integer("quantity").notNull(), // always positive; the type says which way the stock moves
+  date: text("date").notNull(),
+  channel: text("channel").notNull().default(""), // e.g. Amazon, Flipkart, website
+  reference: text("reference").notNull().default(""), // online order number, etc.
+  note: text("note").notNull().default(""),
+  createdBy: text("created_by").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+}).enableRLS();
 
 export const printingPresses = pgTable("printing_presses", {
   id: serial("id").primaryKey(),

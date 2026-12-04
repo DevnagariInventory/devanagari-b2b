@@ -4,10 +4,12 @@ import { ArrowLeft } from "lucide-react";
 import InvoiceForm from "@/components/invoices/InvoiceForm";
 import { listCustomers, listProducts } from "@/db/queries";
 import { getQuotationForEdit } from "@/db/quotations";
+import { requireUser } from "@/lib/auth/current";
 
 export const dynamic = "force-dynamic";
 
 export default async function EditQuotationPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireUser();
   const { id } = await params;
   const qid = Number(id);
   const q = Number.isInteger(qid) ? await getQuotationForEdit(qid) : null;

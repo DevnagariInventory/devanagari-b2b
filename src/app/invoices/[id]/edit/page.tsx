@@ -4,10 +4,12 @@ import { ArrowLeft } from "lucide-react";
 import InvoiceForm from "@/components/invoices/InvoiceForm";
 import { getInvoiceForEdit } from "@/db/invoices";
 import { listCustomers, listProducts } from "@/db/queries";
+import { requireUser } from "@/lib/auth/current";
 
 export const dynamic = "force-dynamic";
 
 export default async function EditInvoicePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireUser();
   const { id } = await params;
   const invoiceId = Number(id);
   const invoice = Number.isInteger(invoiceId) ? await getInvoiceForEdit(invoiceId) : null;
@@ -39,6 +41,9 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
           date: invoice.date,
           paymentMode: invoice.paymentMode,
           paidAmount: String(invoice.paidAmount),
+          transport: invoice.transport,
+          bundles: invoice.bundles,
+          orderNo: invoice.orderNo,
           items: invoice.items.map((it) => ({
             productId: String(it.productId),
             quantity: String(it.quantity),

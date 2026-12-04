@@ -9,10 +9,12 @@ import { listAuthors, listCategories } from "@/db/queries";
 import { products } from "@/db/schema";
 import { productToRaw } from "@/lib/product-form";
 import { eq } from "drizzle-orm";
+import { requireUser } from "@/lib/auth/current";
 
 export const dynamic = "force-dynamic";
 
 export default async function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireUser();
   const { id } = await params;
   const productId = Number(id);
   const [product] = Number.isInteger(productId)

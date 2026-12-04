@@ -9,6 +9,7 @@ import { listInvoices } from "@/db/invoices";
 import { customers } from "@/db/schema";
 import { formatDate } from "@/lib/date";
 import { formatINR } from "@/lib/format";
+import { requireUser } from "@/lib/auth/current";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ const STATUS_STYLE = {
 } as const;
 
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireUser();
   const { id } = await params;
   const customerId = Number(id);
   const [customer] = Number.isInteger(customerId)

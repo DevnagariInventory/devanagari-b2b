@@ -4,6 +4,7 @@ import PageHeader, { outlineBtn, primaryBtn, searchCls, selectCls } from "@/comp
 import { listInvoices, type InvoiceStatus } from "@/db/invoices";
 import { formatDate } from "@/lib/date";
 import { formatINR } from "@/lib/format";
+import { requireUser } from "@/lib/auth/current";
 
 export const metadata = { title: "Invoices · Devanagari Prakashan" };
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ export default async function InvoicesPage({
 }: {
   searchParams: Promise<{ q?: string; status?: string }>;
 }) {
+  await requireUser();
   const { q = "", status = "" } = await searchParams;
   const needle = q.trim().toLowerCase();
   const invoices = (await listInvoices()).filter(

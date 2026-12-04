@@ -5,10 +5,12 @@ import SalesTrend from "@/components/dashboard/SalesTrend";
 import TopSellingBooks from "@/components/dashboard/TopSellingBooks";
 import { getDashboard } from "@/db/dashboard";
 import { formatINR } from "@/lib/format";
+import { requireUser } from "@/lib/auth/current";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
+  await requireUser();
   const { stats, salesTrend, topSellingBooks } = await getDashboard();
 
   return (

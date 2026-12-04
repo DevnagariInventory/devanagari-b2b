@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import PageHeader, { outlineBtn, searchCls, selectCls } from "@/components/ui/PageHeader";
 import { AUDIT_PAGE_SIZE, listAuditEntities, listAuditLogs } from "@/db/audit-queries";
 import { cap } from "@/lib/labels";
+import { requireAdmin } from "@/lib/auth/current";
 
 export const metadata = { title: "Audit Logs · Devanagari Prakashan" };
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ const ACTION_STYLE: Record<string, string> = {
 };
 
 export default async function AuditLogsPage({ searchParams }: { searchParams: Promise<Search> }) {
+  await requireAdmin();
   const sp = await searchParams;
   const { q = "", entity = "", action = "", from = "", to = "" } = sp;
   const { rows, total, page, pages } = await listAuditLogs({ q, entity, action, from, to, page: Number(sp.page) || 1 });

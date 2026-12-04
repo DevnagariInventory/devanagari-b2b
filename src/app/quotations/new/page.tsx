@@ -6,11 +6,13 @@ import { nextNumber } from "@/db/numbering";
 import { listCustomers, listProducts } from "@/db/queries";
 import { quotations } from "@/db/schema";
 import { today } from "@/lib/date";
+import { requireUser } from "@/lib/auth/current";
 
 export const metadata = { title: "New Quotation · Devanagari Prakashan" };
 export const dynamic = "force-dynamic";
 
 export default async function NewQuotationPage({ searchParams }: { searchParams: Promise<{ customer?: string }> }) {
+  await requireUser();
   const { customer } = await searchParams;
   const [products, allCustomers, number] = await Promise.all([
     listProducts(),

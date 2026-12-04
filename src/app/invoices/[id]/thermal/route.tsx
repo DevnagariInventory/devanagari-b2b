@@ -1,11 +1,13 @@
 import { renderToBuffer } from "@react-pdf/renderer";
 import ThermalDocument from "@/lib/pdf/ThermalDocument";
 import { getInvoiceDetail } from "@/db/invoices";
+import { denied } from "@/lib/auth/current";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+  if (await denied("staff")) return new Response("Forbidden", { status: 403 });
   const { id } = await ctx.params;
   const invoiceId = Number(id);
   const invoice = Number.isInteger(invoiceId) ? await getInvoiceDetail(invoiceId) : null;

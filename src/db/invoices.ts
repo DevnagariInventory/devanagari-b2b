@@ -1,6 +1,6 @@
 import { asc, desc, eq, like } from "drizzle-orm";
 import { db } from "./index";
-import { company, customers, invoiceItems, invoices, payments, products, type Company } from "./schema";
+import { authors, company, customers, invoiceItems, invoices, payments, products, type Company } from "./schema";
 import type { Runner } from "./stock";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -64,6 +64,8 @@ export async function getInvoiceDetail(id: number) {
     .select({
       name: products.name,
       sku: products.sku,
+      isbn: products.isbn,
+      author: authors.name,
       quantity: invoiceItems.quantity,
       rate: invoiceItems.rate,
       discountPercent: invoiceItems.discountPercent,
@@ -72,6 +74,7 @@ export async function getInvoiceDetail(id: number) {
     })
     .from(invoiceItems)
     .innerJoin(products, eq(products.id, invoiceItems.productId))
+    .leftJoin(authors, eq(authors.id, products.authorId))
     .where(eq(invoiceItems.invoiceId, id))
     .orderBy(asc(invoiceItems.id));
 
@@ -97,6 +100,9 @@ export async function getInvoiceDetail(id: number) {
     number: inv.invoices.number,
     date: inv.invoices.date,
     paymentMode: inv.invoices.paymentMode,
+    transport: inv.invoices.transport,
+    bundles: inv.invoices.bundles,
+    orderNo: inv.invoices.orderNo,
     status: invoiceStatus(grandTotal, paid),
     items,
     subtotal,

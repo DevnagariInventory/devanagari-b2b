@@ -1,6 +1,7 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { Company } from "@/db/schema";
 import { SANS, SERIF } from "./fonts";
+import Logo from "./Logo";
 
 // One A4 template for the "paper" documents that share the invoice look:
 // quotations and customer statements.
@@ -73,9 +74,14 @@ export default function SimpleDocument(p: SimpleDocumentProps) {
       <Page size="A4" style={s.page}>
         <View style={s.between}>
           <View style={{ maxWidth: 320 }}>
-            <View style={s.logo}>
-              <Text style={s.logoGlyph}>द</Text>
-            </View>
+            <Logo
+              size={52}
+              fallback={
+                <View style={s.logo}>
+                  <Text style={s.logoGlyph}>द</Text>
+                </View>
+              }
+            />
             <Text style={s.company}>{company.name}</Text>
             {company.address ? <Text style={s.small}>{company.address}</Text> : null}
             {contact ? <Text style={s.small}>{contact}</Text> : null}

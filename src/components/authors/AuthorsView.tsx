@@ -69,7 +69,7 @@ export default function AuthorsView({ authors }: { authors: Author[] }) {
                   <td className="px-4 py-4">{a.email || "-"}</td>
                   <td className="px-4 py-4">
                     <span className="whitespace-nowrap rounded-full bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
-                      {a.royaltyPercent}% of sale
+                      {a.royaltyPercent}% of MRP
                     </span>
                   </td>
                   <td className="px-4 py-4">

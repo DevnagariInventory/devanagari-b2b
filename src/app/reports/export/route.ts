@@ -1,5 +1,6 @@
 import { getReport } from "@/db/reports";
 import { readReportParams } from "@/lib/report-params";
+import { denied } from "@/lib/auth/current";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ function cell(value: string | number | undefined, isText: boolean): string {
 }
 
 export async function GET(req: Request) {
+  if (await denied("admin")) return new Response("Forbidden", { status: 403 });
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const { type, from, to } = readReportParams(sp);
   const report = await getReport(type, from, to);

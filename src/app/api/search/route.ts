@@ -2,6 +2,7 @@ import { desc, eq, ilike, or } from "drizzle-orm";
 import { db } from "@/db";
 import { authors, customers, invoices, products } from "@/db/schema";
 import { formatINR } from "@/lib/format";
+import { denied } from "@/lib/auth/current";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export interface SearchHit {
 const LIMIT = 5;
 
 export async function GET(req: Request) {
+  if (await denied("staff")) return Response.json({ hits: [] satisfies SearchHit[] }, { status: 401 });
   const q = new URL(req.url).searchParams.get("q")?.trim().slice(0, 80) ?? "";
   if (q.length < 2) return Response.json({ hits: [] satisfies SearchHit[] });
   const pat = `%${q}%`;

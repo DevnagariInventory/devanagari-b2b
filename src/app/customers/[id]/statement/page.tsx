@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Download, ExternalLink, MessageCircle } from "lucide-react";
+import { ArrowLeft, Download, ExternalLink } from "lucide-react";
+import WhatsAppIcon from "@/components/ui/WhatsAppIcon";
 import PageHeader, { outlineBtn, selectCls } from "@/components/ui/PageHeader";
 import { getStatement } from "@/db/statements";
 import { formatDate, fyStart, today } from "@/lib/date";
 import { formatINR } from "@/lib/format";
+import { requireUser } from "@/lib/auth/current";
 
 export const metadata = { title: "Customer Statement · Devanagari Prakashan" };
 export const dynamic = "force-dynamic";
@@ -18,6 +20,7 @@ export default async function StatementPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ from?: string; to?: string }>;
 }) {
+  await requireUser();
   const { id } = await params;
   const sp = await searchParams;
   const customerId = Number(id);
@@ -51,7 +54,7 @@ export default async function StatementPage({
           Download PDF
         </a>
         <a href={wa} target="_blank" rel="noreferrer" className={outlineBtn}>
-          <MessageCircle className="h-5 w-5" />
+          <WhatsAppIcon className="h-5 w-5" />
           WhatsApp
         </a>
       </PageHeader>

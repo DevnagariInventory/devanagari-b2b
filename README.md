@@ -45,7 +45,7 @@ out everywhere at once. If you deploy the app, set `AUTH_SECRET` (and the other 
 | Receivables    | Who owes what: by customer (0-30, 31-60, 61-90, 90+ days) or by invoice, with Record payment; open a customer for their statement |
 | Customers      | Directory, a page per customer, and a printable **statement of account** for any date range         |
 | Authors        | Directory, royalty percentage                                                                        |
-| Royalty        | Royalty earned per author on sales, record what has been paid                                        |
+| Royalty        | Royalty on MRP for net copies sold (shops + online/retail - returns), online sale and return entries, payments, and a downloadable author ledger |
 | Inventory      | One page with three views: stock levels (adjust stock, CSV download), totals by category, and the full movement history |
 | Payments       | Every payment received, with a search (new payments are recorded from Receivables)                    |
 | Expenses       | Categorised expenses with filters                                                                    |
@@ -67,6 +67,11 @@ The search box at the top finds customers, books, authors and invoices.
 | `npm run db:import-sqlite` | One-time: copies the old local `data/devanagari.db` into an empty Supabase database |
 
 After changing `src/db/schema.ts`, run `npm run db:push`.
+
+On a database that already holds real data, apply the SQL files instead (each runs all-or-nothing):
+
+    npm run db:migrate -- scripts/migrations/001_royalty_ledger.sql   # required for the royalty ledger
+    npm run db:migrate -- scripts/migrations/002_enable_rls.sql       # closes the tables to Supabase's public API
 
 Backups: Supabase keeps its own backups. Settings > Download backup also gives you a JSON file of all records.
 Book photos live in ImageKit (folder `devanagari-prakashan/products`) and are not part of that file.

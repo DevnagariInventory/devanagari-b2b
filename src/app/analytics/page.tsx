@@ -1,6 +1,7 @@
 import AnalyticsView from "@/components/analytics/AnalyticsView";
 import { getAnalytics } from "@/db/analytics";
 import { daysAgo, today } from "@/lib/date";
+import { requireAdmin } from "@/lib/auth/current";
 
 export const metadata = { title: "Analytics · Devanagari Prakashan" };
 export const dynamic = "force-dynamic";
@@ -13,6 +14,7 @@ export default async function AnalyticsPage({
 }: {
   searchParams: Promise<{ from?: string; to?: string }>;
 }) {
+  await requireAdmin();
   const params = await searchParams;
   // Default: last 90 days. Ignore malformed or reversed ranges.
   let from = params.from && ISO.test(params.from) ? params.from : daysAgo(90);

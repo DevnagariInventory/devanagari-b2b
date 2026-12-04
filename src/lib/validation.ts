@@ -228,6 +228,9 @@ export interface InvoiceRaw {
   date: string;
   paymentMode: string;
   paidAmount: string;
+  transport?: string;
+  bundles?: string;
+  orderNo?: string;
   items: InvoiceItemRaw[];
 }
 export interface InvoiceItemInput {
@@ -242,6 +245,9 @@ export interface InvoiceInput {
   date: string;
   paymentMode: PaymentMode;
   paidAmount: number;
+  transport?: string;
+  bundles?: string;
+  orderNo?: string;
   items: InvoiceItemInput[];
 }
 
@@ -251,7 +257,7 @@ export const MAX_INVOICE_ITEMS = 100;
 /** Server actions receive untrusted input: rebuild a well-formed InvoiceRaw from whatever arrived. */
 export function pickInvoiceRaw(input: unknown): InvoiceRaw {
   const src = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  const flat = pickStrings(src, ["customerId", "date", "paymentMode", "paidAmount"] as const);
+  const flat = pickStrings(src, ["customerId", "date", "paymentMode", "paidAmount", "transport", "bundles", "orderNo"] as const);
   const items = Array.isArray(src.items) ? src.items.slice(0, MAX_INVOICE_ITEMS) : [];
   return { ...flat, items: items.map((i) => pickStrings(i, ITEM_KEYS)) };
 }
@@ -290,7 +296,14 @@ export function parseInvoice(raw: InvoiceRaw) {
   });
   if (items.length === 0) errors.items = "Add at least one book";
 
-  const value: InvoiceInput = { customerId, date, paymentMode, paidAmount, items };
+  const transport = (raw.transport ?? "").trim();
+  const bundles = (raw.bundles ?? "").trim();
+  const orderNo = (raw.orderNo ?? "").trim();
+  if (transport.length > 80) errors.transport = "Keep it under 80 characters";
+  if (bundles.length > 20) errors.bundles = "Too long";
+  if (orderNo.length > 30) errors.orderNo = "Too long";
+
+  const value: InvoiceInput = { customerId, date, paymentMode, paidAmount, transport, bundles, orderNo, items };
 
   // Only meaningful once every line is valid.
   if (Object.keys(errors).length === 0) {
