@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, doublePrecision, index, integer, pgTable, serial, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, index, integer, pgTable, primaryKey, serial, text, uniqueIndex } from "drizzle-orm/pg-core";
 
 // Dates are stored as ISO "yyyy-mm-dd" text so they sort and compare correctly in SQL.
 
@@ -249,6 +249,32 @@ export const authorHistory = pgTable("author_history", {
   summary: text("summary").notNull(),
   createdBy: text("created_by").notNull().default(""),
 }, (t) => [index("author_history_author_idx").on(t.authorId, t.at)]).enableRLS();
+
+/** Which ERP author or book a website one is. */
+export const webLinks = pgTable("web_links", {
+  kind: text("kind", { enum: ["author", "book"] }).notNull(),
+  websiteId: text("website_id").notNull(),
+  erpId: integer("erp_id").notNull(),
+}, (t) => [primaryKey({ columns: [t.kind, t.websiteId] })]).enableRLS();
+
+/** What the website sold, per book per day. Replaced as a whole on every sync; never changes ERP stock. */
+export const webSales = pgTable("web_sales", {
+  id: serial("id").primaryKey(),
+  date: text("date").notNull(),
+  productId: integer("product_id")
+    .notNull()
+    .references(() => products.id, { onDelete: "cascade" }),
+  quantity: integer("quantity").notNull(),
+  amount: doublePrecision("amount").notNull(),
+}, (t) => [uniqueIndex("web_sales_day_book").on(t.date, t.productId), index("web_sales_product_idx").on(t.productId)]).enableRLS();
+
+/** One row: when the website was last read, and how that went. */
+export const webSync = pgTable("web_sync", {
+  id: integer("id").primaryKey(),
+  at: text("at").notNull(),
+  ok: boolean("ok").notNull(),
+  message: text("message").notNull().default(""),
+}).enableRLS();
 
 /** Who changed what, and when. `at` is "yyyy-mm-dd hh:mm:ss" local time. */
 export const auditLogs = pgTable("audit_logs", {

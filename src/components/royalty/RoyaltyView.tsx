@@ -1,21 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
-import { Coins, IndianRupee, Plus, Trash2, Wallet } from "lucide-react";
+import { Coins, IndianRupee, Plus, RefreshCw, Trash2, Wallet } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import DataForm, { type FieldDef } from "@/components/ui/DataForm";
 import PageHeader, { iconBtnDanger, outlineBtn, primaryBtn } from "@/components/ui/PageHeader";
 import StatCard from "@/components/dashboard/StatCard";
 import {
-  addBookEntry, deleteBookEntry, deleteRoyaltyPayment, deleteRoyaltyTerm, payRoyalty, setRoyaltyTerm,
+  addBookEntry, deleteBookEntry, deleteRoyaltyPayment, deleteRoyaltyTerm, payRoyalty, setRoyaltyTerm, syncWebsiteNow,
 } from "@/app/royalty/actions";
 import type { BookEntryRow, BookTermRow, RoyaltyPaymentRow, RoyaltyRow } from "@/db/royalty";
 import { formatDate, today } from "@/lib/date";
 import { formatINR } from "@/lib/format";
 import { cap } from "@/lib/labels";
-import { PAYMENT_MODES } from "@/lib/validation";
+import { FORM_ERROR, PAYMENT_MODES } from "@/lib/validation";
 import { ROYALTY_METHODS } from "@/lib/royalty-math";
 import {
   ENTRY_LABEL, ENTRY_TYPES, ROYALTY_METHOD_LABEL, parseBookEntry, parseRoyaltyPayment, parseRoyaltyTerm,
@@ -61,8 +61,9 @@ const entryFields = (books: BookOption[]): FieldDef<keyof BookEntryRaw>[] => [
 ];
 
 export default function RoyaltyView({
-  rows, payments, entries, books, terms,
+  rows, payments, entries, books, terms, website,
 }: {
+  website: { at: string; ok: boolean; message: string } | null;
   rows: RoyaltyRow[];
   payments: RoyaltyPaymentRow[];
   entries: BookEntryRow[];
@@ -76,6 +77,14 @@ export default function RoyaltyView({
   const [setting, setSetting] = useState<BookTermRow | null>(null);
   const [removingTerm, setRemovingTerm] = useState<{ id: number; text: string } | null>(null);
 
+  const [reading, startReading] = useTransition();
+  const [websiteError, setWebsiteError] = useState("");
+  const readWebsite = () =>
+    startReading(async () => {
+      const res = await syncWebsiteNow();
+      setWebsiteError(res.ok ? "" : (res.errors[FORM_ERROR] ?? "Could not read the website."));
+    });
+
   const totals = rows.reduce(
     (t, r) => ({ earned: t.earned + r.earned, paid: t.paid + r.paid, due: t.due + Math.max(r.due, 0) }),
     { earned: 0, paid: 0, due: 0 }
@@ -84,11 +93,22 @@ export default function RoyaltyView({
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Authors" title="Royalty">
+        <button onClick={readWebsite} disabled={reading} className={outlineBtn}>
+          <RefreshCw className={`h-5 w-5 ${reading ? "animate-spin" : ""}`} />
+          {reading ? "Reading website..." : "Update from website"}
+        </button>
         <button onClick={() => setAdding(true)} className={primaryBtn}>
           <Plus className="h-5 w-5" />
           Online sale / return
         </button>
       </PageHeader>
+
+      {(websiteError || website) && (
+        <p className={`-mt-3 text-sm ${websiteError || !website?.ok ? "font-medium text-red-600" : "text-muted-foreground"}`}>
+          {websiteError ||
+            `Website sales ${website!.ok ? "updated" : "not updated"} on ${formatDate(website!.at.slice(0, 10))}, ${website!.at.slice(11, 16)}: ${website!.message}`}
+        </p>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label="Royalty earned" value={formatINR(totals.earned)} icon={Coins} tone="blue" />

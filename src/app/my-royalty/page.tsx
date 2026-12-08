@@ -1,9 +1,10 @@
-import { BookOpen, Coins, Download, IndianRupee, Wallet } from "lucide-react";
+import { BookOpen, Coins, Download, Globe, IndianRupee, Store, Wallet } from "lucide-react";
 import Tabs from "@/components/channels/Tabs";
 import StatCard from "@/components/dashboard/StatCard";
 import PageHeader, { outlineBtn, primaryBtn, selectCls } from "@/components/ui/PageHeader";
 import { getAuthorHistory } from "@/db/author-history";
 import { getAuthorStatement, type AuthorStatement } from "@/db/royalty";
+import { syncWebsiteIfStale } from "@/db/website-sync";
 import { requireAuthor } from "@/lib/auth/current";
 import { formatDate, today } from "@/lib/date";
 import { formatINR } from "@/lib/format";
@@ -193,6 +194,7 @@ export default async function MyRoyaltyPage({ searchParams }: { searchParams: Pr
   const user = await requireAuthor();
   const sp = await searchParams;
   const { from, to } = statementRange(sp.from, sp.to);
+  await syncWebsiteIfStale(); // at most once an hour; the page still opens if the website can't be reached
   // Whose statement this is comes only from the signed-in account, never from the address bar.
   const statement = user.authorId === null ? null : await getAuthorStatement(user.authorId, from, to);
 
@@ -237,6 +239,13 @@ export default async function MyRoyaltyPage({ searchParams }: { searchParams: Pr
           tone="amber"
           hint={`As on ${formatDate(to)}, including earlier dues`}
         />
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Online copies sold" value={num(statement.online.copies)} icon={Globe} tone="blue" hint="Website and online, after returns" />
+        <StatCard label="Online royalty" value={formatINR(statement.online.earned)} icon={Coins} tone="blue" hint="In these dates" />
+        <StatCard label="Offline copies sold" value={num(statement.offline.copies)} icon={Store} tone="purple" hint="Distributors, shops and direct, after returns" />
+        <StatCard label="Offline royalty" value={formatINR(statement.offline.earned)} icon={Coins} tone="purple" hint="In these dates" />
       </div>
 
       <Tabs

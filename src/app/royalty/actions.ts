@@ -1,6 +1,6 @@
 "use server";
 
-import { denied, getUser } from "@/lib/auth/current";
+import { currentUserName, denied, getUser } from "@/lib/auth/current";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
@@ -14,6 +14,7 @@ import { formatINR } from "@/lib/format";
 import { publicTermLabel, termLabel } from "@/lib/royalty-math";
 import { FORM_ERROR, pickStrings, type ActionResult } from "@/lib/validation";
 import { ENTRY_LABEL, parseBookEntry, parseRoyaltyPayment, parseRoyaltyTerm } from "@/lib/validation-ops";
+import { syncWebsite } from "@/db/website-sync";
 
 const refresh = () => revalidatePath("/", "layout");
 
@@ -193,4 +194,13 @@ export async function deleteRoyaltyTerm(id: number): Promise<ActionResult> {
   });
   refresh();
   return { ok: true };
+}
+
+/** The "Update from website" button. */
+export async function syncWebsiteNow(): Promise<ActionResult> {
+  const no = await denied("admin");
+  if (no) return no;
+  const result = await syncWebsite(await currentUserName());
+  revalidatePath("/", "layout");
+  return result.ok ? { ok: true } : { ok: false, errors: { [FORM_ERROR]: result.message } };
 }

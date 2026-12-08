@@ -3,7 +3,7 @@ import { audit } from "@/db/audit";
 import {
   auditLogs, authors, bookEntries, categories, company, customers, expenseCategories, expenses, invoiceItems,
   invoices, payments, printOrders, printingPresses, productImages, products, quotationItems, quotations,
-  authorHistory, royaltyPayments, royaltyTerms, stockMovements,
+  authorHistory, royaltyPayments, royaltyTerms, stockMovements, webLinks, webSales,
 } from "@/db/schema";
 import { denied } from "@/lib/auth/current";
 import { today } from "@/lib/date";
@@ -32,6 +32,8 @@ export async function GET() {
         payments: await tx.select().from(payments),
         stockMovements: await tx.select().from(stockMovements),
         authorHistory: await tx.select().from(authorHistory),
+        webLinks: await tx.select().from(webLinks),
+        webSales: await tx.select().from(webSales),
         expenses: await tx.select().from(expenses),
         expenseCategories: await tx.select().from(expenseCategories),
         royaltyPayments: await tx.select().from(royaltyPayments),

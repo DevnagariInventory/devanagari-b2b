@@ -93,27 +93,32 @@ export default function RoyaltyLedgerDocument({
   const { author, books, ledger, dispatches, direct, payments, editions, otherInward, channels, giveaways, from, to } = statement;
   const statementId = `STMT-${to.slice(0, 4)}-${String(author.id).padStart(3, "0")}`;
   const hasAdjust = ledger.months.some((m) => m.adjust !== 0);
+  const hasWeb = ledger.months.some((m) => m.web !== 0);
   const hasOpening = ledger.openingStock !== 0 || ledger.openingBalance !== 0;
   const paidTotal = payments.reduce((t, p) => t + p.amount, 0);
 
-  // The stock-correction column only appears when someone has corrected stock by hand.
-  const monthCols: Col[] = [
+  // The website and stock-correction columns only appear when there is something in them.
+  const pick = <T,>(cells: T[]) => cells.filter((_, i) => (i !== 4 || hasWeb) && (i !== 6 || hasAdjust));
+  const allCols: Col[] = [
     { h: "माह\n(Month)", w: hasAdjust ? 11 : 13 },
     { h: "प्रिंटिंग\nआवक\n(Inward)", w: 9, right: true },
     { h: "B2B\nबिक्री\n(Store)", w: 8, right: true },
     { h: "रिटेल /\nऑनलाइन\n(Direct)", w: 10, right: true },
+    { h: "वेब-\nसाइट\n(Web)", w: 8, right: true },
     { h: "निःशुल्क\n/ क्षति\n(Free)", w: 8, right: true },
-    ...(hasAdjust ? [{ h: "समायो-\nजन\n(Adj.)", w: 8, right: true }] : []),
+    { h: "समायो-\nजन\n(Adj.)", w: 8, right: true },
     { h: "शुद्ध\nबिक्री\n(Net)", w: 8, right: true },
-    { h: "शेष\nस्टॉक\n(Closing)", w: 8, right: true },
+    { h: "शेष\nस्टॉक\n(Closing)", w: 10, right: true },
     { h: "अर्जित\nरॉयल्टी\n(₹)", w: hasAdjust ? 10 : 12, right: true },
     { h: "भुगतान\n(Paid ₹)", w: hasAdjust ? 10 : 12, right: true },
     { h: "बकाया\n(Balance ₹)", w: hasAdjust ? 10 : 12, right: true },
   ];
-  const pick = <T,>(cells: T[]) => (hasAdjust ? cells : cells.filter((_, i) => i !== 5));
+  const shown = pick(allCols);
+  const width = shown.reduce((n, c) => n + c.w, 0);
+  const monthCols = shown.map((c) => ({ ...c, w: (c.w * 100) / width }));
   const monthRows = ledger.months.map((m) =>
     pick([
-      monthName(m.month), qty(m.inward), qty(m.b2b), qty(m.direct), qty(m.free), qty(m.adjust),
+      monthName(m.month), qty(m.inward), qty(m.b2b), qty(m.direct), qty(m.web), qty(m.free), qty(m.adjust),
       qty(m.netSold), qty(m.closing), money(m.earned), money(m.paid), money(m.balance),
     ])
   );
@@ -191,10 +196,14 @@ export default function RoyaltyLedgerDocument({
           cols={monthCols}
           rows={monthRows}
           total={pick([
-            "कुल (Total)", qty(t.inward), qty(t.b2b), qty(t.direct), qty(t.free), qty(t.adjust),
+            "कुल (Total)", qty(t.inward), qty(t.b2b), qty(t.direct), qty(t.web), qty(t.free), qty(t.adjust),
             qty(t.netSold), qty(ledger.closingStock), rs(t.earned), rs(t.paid), rs(ledger.balance),
           ])}
         />
+
+        {hasWeb ? (
+          <Text style={{ marginTop: 4, color: MUTED }}>वेबसाइट की प्रतियाँ इस स्टॉक से घटाई नहीं गई हैं (Website copies are not taken off this stock).</Text>
+        ) : null}
 
         <Text style={s.h} minPresenceAhead={60}>4. प्रतियाँ कहाँ गईं (Distribution by Channel)</Text>
         <Table
@@ -264,8 +273,8 @@ export default function RoyaltyLedgerDocument({
         <View wrap={false}>
           <View style={{ marginTop: 14, padding: 8, backgroundColor: "#f8fafc", borderLeftWidth: 3, borderLeftColor: "#0284c7" }}>
             <Text style={{ fontWeight: 700 }}>कैलकुलेशन नियम एवं टिप्पणियाँ (Calculation Logic):</Text>
-            <Text>• शुद्ध बिक्री: Net Sold = (B2B Sales + Direct Sales) - Sales Return. केवल शुद्ध बिक्री पर ही रॉयल्टी देय है।</Text>
-            <Text>• शेष स्टॉक: Closing = Opening + Printed Inward - (Net Sold + Free/Damaged){hasAdjust ? " ± Adjustments" : ""}.</Text>
+            <Text>• शुद्ध बिक्री: Net Sold = (B2B Sales + Direct Sales{hasWeb ? " + Website Sales" : ""}) - Sales Return. केवल शुद्ध बिक्री पर ही रॉयल्टी देय है।</Text>
+            <Text>• शेष स्टॉक: Closing = Opening + Printed Inward - (Net Sold{hasWeb ? " without Website" : ""} + Free/Damaged){hasAdjust ? " ± Adjustments" : ""}.</Text>
             {hasProfit ? <Text>• लाभ आधारित रॉयल्टी: (बिक्री मूल्य - प्रति पुस्तक लागत) का निर्धारित प्रतिशत; लागत से कम मूल्य पर रॉयल्टी शून्य।</Text> : null}
             <Text>• कर कटौती (TDS): नियमानुसार लागू होने पर धारा 194J के अंतर्गत TDS कटौती अलग से समायोजित की जाएगी।</Text>
           </View>

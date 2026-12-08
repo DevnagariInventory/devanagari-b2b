@@ -8,16 +8,16 @@ const fail = (reason: string): WebSummary => ({ ok: false, reason });
 const MAX_ROWS = 100000;
 
 // The reply comes from another system, so every value is checked before it is used.
-function amount(v: unknown): number {
+export function amount(v: unknown): number {
   if (typeof v !== "number" || !Number.isFinite(v) || v < 0) throw new Error("bad number");
   return v;
 }
-function date(v: unknown): string {
+export function date(v: unknown): string {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error("bad date");
   return v;
 }
-const text = (v: unknown) => (typeof v === "string" ? v.slice(0, 300) : "");
-function rows(v: unknown): Record<string, unknown>[] {
+export const text = (v: unknown) => (typeof v === "string" ? v.slice(0, 300) : "");
+export function rows(v: unknown): Record<string, unknown>[] {
   if (!Array.isArray(v) || v.length > MAX_ROWS || v.some((r) => !r || typeof r !== "object")) throw new Error("bad list");
   return v;
 }
@@ -41,7 +41,14 @@ export function parseWebsiteSummary(body: unknown): WebSummary {
   }
 }
 
-export async function fetchWebsiteSummary(from: string, to: string): Promise<WebSummary> {
+/**
+ * Asks the website for something, with the shared secret. `path` is resolved next to WEBSITE_SUMMARY_URL,
+ * so "online" reaches /api/erp/online on the same site.
+ */
+export async function askWebsite(
+  path: string, query: Record<string, string>, timeout = 10000
+): Promise<{ ok: true; body: unknown } | { ok: false; reason: string }> {
+  const fail = (reason: string) => ({ ok: false as const, reason });
   const address = process.env.WEBSITE_SUMMARY_URL?.trim();
   const secret = process.env.WEBSITE_SUMMARY_SECRET?.trim();
   if (!address || !secret) return fail("The website is not connected yet.");
@@ -54,20 +61,25 @@ export async function fetchWebsiteSummary(from: string, to: string): Promise<Web
   }
   const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
   if (url.protocol !== "https:" && !local) return fail("WEBSITE_SUMMARY_URL must start with https://");
-  url.searchParams.set("from", from);
-  url.searchParams.set("to", to);
+  url = new URL(path, url);
+  for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
 
   try {
     const res = await fetch(url, {
       headers: { authorization: `Bearer ${secret}` },
       cache: "no-store",
       redirect: "error", // never carry the secret on to another address
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(timeout),
     });
     if (res.status === 401) return fail("The website refused the secret. Check that both sides use the same one.");
     if (!res.ok) return fail(`The website answered with an error (${res.status}).`);
-    return parseWebsiteSummary(await res.json());
+    return { ok: true, body: await res.json() };
   } catch {
     return fail("Could not reach the website just now.");
   }
+}
+
+export async function fetchWebsiteSummary(from: string, to: string): Promise<WebSummary> {
+  const res = await askWebsite("summary", { from, to });
+  return res.ok ? parseWebsiteSummary(res.body) : fail(res.reason);
 }

@@ -11,9 +11,10 @@ export async function audit(
   entity: string,
   entityId: number | string,
   summary: string,
-  runner: Runner = db
+  runner: Runner = db,
+  userName?: string // for changes no person asked for, like the website sync
 ) {
   await runner
     .insert(auditLogs)
-    .values({ at: nowStamp(), action, entity, entityId: String(entityId), summary, userName: await currentUserName() });
+    .values({ at: nowStamp(), action, entity, entityId: String(entityId), summary, userName: userName ?? (await currentUserName()) });
 }

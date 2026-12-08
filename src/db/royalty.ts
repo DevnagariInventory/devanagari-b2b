@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "./index";
 import {
   authors, bookEntries, customers, invoiceItems, invoices, printOrders, products, royaltyPayments, royaltyTerms,
-  stockMovements,
+  stockMovements, webSales,
 } from "./schema";
 import {
   buildLedger, publicTermLabel, royaltyPerCopy, soldQty, termLabel, termOn, type Flow, type FlowKind,
@@ -13,8 +13,8 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Invoice lines and non-invoice entries for these books: everything that earns (or takes back) royalty. */
 async function loadSales(productIds: number[]) {
-  if (productIds.length === 0) return { sold: [], entries: [], terms: [] };
-  const [sold, entries, terms] = await Promise.all([
+  if (productIds.length === 0) return { sold: [], entries: [], terms: [], web: [] };
+  const [sold, entries, terms, web] = await Promise.all([
     db
       .select({
         productId: invoiceItems.productId,
@@ -38,8 +38,9 @@ async function loadSales(productIds: number[]) {
       .where(inArray(bookEntries.productId, productIds))
       .orderBy(asc(bookEntries.date), asc(bookEntries.id)),
     db.select().from(royaltyTerms).where(inArray(royaltyTerms.productId, productIds)),
+    db.select().from(webSales).where(inArray(webSales.productId, productIds)).orderBy(asc(webSales.date), asc(webSales.id)),
   ]);
-  return { sold, entries, terms };
+  return { sold, entries, terms, web };
 }
 
 type Sales = Awaited<ReturnType<typeof loadSales>>;
@@ -62,6 +63,7 @@ function rater(books: PricedBook[], sales: Sales) {
   };
   return {
     sold: (s: Sales["sold"][number]) => rate(s.productId, s.date, s.unitPrice),
+    web: (w: Sales["web"][number]) => rate(w.productId, w.date, w.amount / w.quantity),
     entry: (e: Sales["entries"][number]) => {
       // A return against an invoice takes back exactly what that invoice earned.
       if (e.invoiceId !== null) {
@@ -80,6 +82,9 @@ const salesFlows = (sales: Sales, rate: ReturnType<typeof rater>): Flow[] => [
   })),
   ...sales.entries.map((e) => ({
     productId: e.productId, date: e.date, kind: entryKind(e), qty: e.quantity, royalty: rate.entry(e),
+  })),
+  ...sales.web.map((w) => ({
+    productId: w.productId, date: w.date, kind: "web" as const, qty: w.quantity, royalty: rate.web(w),
   })),
 ];
 
@@ -338,7 +343,7 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
     .sort((a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number));
 
   // Online / retail ledger.
-  const direct = sales.entries
+  const entered = sales.entries
     .filter((e) => inRange(e.date))
     .map((e) => ({ e, kind: entryKind(e) }))
     .filter(({ kind }) => kind === "direct" || kind === "directReturn")
@@ -354,6 +359,30 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
         royalty: round2(qty * rate.entry(e)),
       };
     });
+  const fromWebsite = sales.web
+    .filter((w) => inRange(w.date))
+    .map((w) => ({
+      date: w.date, type: "online" as const, book: title.get(w.productId)!, channel: "Website", reference: "",
+      qty: w.quantity, royalty: round2(w.quantity * rate.web(w)),
+    }));
+  const direct = [...entered, ...fromWebsite].sort((a, b) => a.date.localeCompare(b.date));
+
+  // The period split into online and offline. Offline is everything billed to a customer plus counter and book-fair
+  // sales. A return with no invoice is taken as an online one unless its channel says counter or fair.
+  const online = { copies: 0, earned: 0 };
+  const offline = { copies: 0, earned: 0 };
+  const count = (side: typeof online, copies: number, perCopy: number) => {
+    side.copies += copies;
+    side.earned = round2(side.earned + copies * perCopy);
+  };
+  for (const s of sales.sold) if (inRange(s.date)) count(offline, s.quantity, rate.sold(s));
+  for (const w of sales.web) if (inRange(w.date)) count(online, w.quantity, rate.web(w));
+  for (const e of sales.entries) {
+    const kind = entryKind(e);
+    if (kind === "free" || !inRange(e.date)) continue;
+    const isOnline = e.type === "online" || (kind === "directReturn" && !/counter|fair/i.test(e.channel));
+    count(isOnline ? online : offline, kind === "direct" ? e.quantity : -e.quantity, rate.entry(e));
+  }
 
   // Net copies of each book sold in the period, and the royalty they earned.
   const soldByBook = new Map<number, number>();
@@ -374,7 +403,8 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
     const row = {
       id: b.id, book: b.name,
       distributor: to("distributor"), retailer: to("retailer"), coaching: to("coaching"), otherShop: to(""),
-      online: of("online"), directSale: of("retail"), returned: of("return"),
+      online: of("online") + sales.web.filter((w) => w.productId === b.id && inRange(w.date)).reduce((n, w) => n + w.quantity, 0),
+      directSale: of("retail"), returned: of("return"),
     };
     const sent = row.distributor + row.retailer + row.coaching + row.otherShop + row.online + row.directSale;
     return { ...row, sent, net: sent - row.returned };
@@ -413,7 +443,7 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
 
   return {
     author, books, from, to, ledger, dispatches, direct, soldByBook, earnedByBook, channels, giveaways, printRuns, editions,
-    otherInward, termChanges, firstDate, lifetime, payments: payments.filter((p) => inRange(p.date)),
+    otherInward, termChanges, firstDate, lifetime, online, offline, payments: payments.filter((p) => inRange(p.date)),
   };
 }
 

@@ -8,18 +8,18 @@ import { currentUserName } from "../lib/auth/current";
 import { nowStamp } from "../lib/date";
 
 /** Record a change for one author. Pass the transaction as `runner` so it is saved together with the change. */
-export async function noteAuthor(runner: Runner, authorId: number | null, summary: string) {
+export async function noteAuthor(runner: Runner, authorId: number | null, summary: string, by?: string) {
   if (authorId === null) return;
-  await runner.insert(authorHistory).values({ authorId, at: nowStamp(), summary, createdBy: await currentUserName() });
+  await runner.insert(authorHistory).values({ authorId, at: nowStamp(), summary, createdBy: by ?? (await currentUserName()) });
 }
 
 /** The same for a change to a book: finds the book's author and name. Books without an author are skipped. */
-export async function noteBook(runner: Runner, productId: number, summary: (book: string) => string) {
+export async function noteBook(runner: Runner, productId: number, summary: (book: string) => string, by?: string) {
   const [b] = await runner
     .select({ authorId: products.authorId, name: products.name })
     .from(products)
     .where(eq(products.id, productId));
-  if (b) await noteAuthor(runner, b.authorId, summary(b.name));
+  if (b) await noteAuthor(runner, b.authorId, summary(b.name), by);
 }
 
 type Movement = typeof stockMovements.$inferSelect;

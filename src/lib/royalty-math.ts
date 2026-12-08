@@ -48,8 +48,11 @@ export function publicTermLabel(t: RoyaltyTerm): string {
   return t.method === "profit" ? `${t.value}% of profit` : termLabel(t);
 }
 
-/** inward = printed/received, adjust = stock correction (signed), free = free or damaged copies. */
-export type FlowKind = "inward" | "adjust" | "b2b" | "b2bReturn" | "direct" | "directReturn" | "free";
+/**
+ * inward = printed/received, adjust = stock correction (signed), free = free or damaged copies,
+ * web = sold on the website: it earns royalty but is not taken off the stock kept here.
+ */
+export type FlowKind = "inward" | "adjust" | "b2b" | "b2bReturn" | "direct" | "directReturn" | "web" | "free";
 
 export interface Flow {
   productId: number;
@@ -60,10 +63,10 @@ export interface Flow {
 }
 
 const STOCK_SIGN: Record<FlowKind, number> = {
-  inward: 1, adjust: 1, b2b: -1, b2bReturn: 1, direct: -1, directReturn: 1, free: -1,
+  inward: 1, adjust: 1, b2b: -1, b2bReturn: 1, direct: -1, directReturn: 1, web: 0, free: -1,
 };
 const SOLD_SIGN: Record<FlowKind, number> = {
-  inward: 0, adjust: 0, b2b: 1, b2bReturn: -1, direct: 1, directReturn: -1, free: 0,
+  inward: 0, adjust: 0, b2b: 1, b2bReturn: -1, direct: 1, directReturn: -1, web: 1, free: 0,
 };
 
 /** Copies on which royalty is due (negative when returns outweigh sales). */
@@ -80,6 +83,7 @@ export interface MonthRow {
   inward: number;
   b2b: number; // net of returns
   direct: number; // net of returns
+  web: number; // website sales
   free: number;
   adjust: number;
   netSold: number;
@@ -136,11 +140,12 @@ export function buildLedger(input: {
       const free = qty("free");
       const b2b = qty("b2b") - qty("b2bReturn");
       const direct = qty("direct") - qty("directReturn");
+      const web = qty("web");
       const earned = round2(mine.reduce((s, f) => s + royaltyOf(f), 0));
       const paid = round2(paidWithin.filter((p) => p.date.startsWith(m)).reduce((s, p) => s + p.amount, 0));
       stock += mine.reduce((s, f) => s + stockDelta(f), 0);
       balance = round2(balance + earned - paid);
-      months.push({ month: m, inward, b2b, direct, free, adjust, netSold: b2b + direct, closing: stock, earned, paid, balance });
+      months.push({ month: m, inward, b2b, direct, web, free, adjust, netSold: b2b + direct + web, closing: stock, earned, paid, balance });
     }
   }
 
@@ -150,7 +155,7 @@ export function buildLedger(input: {
     openingBalance,
     months,
     totals: {
-      inward: sum("inward"), b2b: sum("b2b"), direct: sum("direct"), free: sum("free"), adjust: sum("adjust"),
+      inward: sum("inward"), b2b: sum("b2b"), direct: sum("direct"), web: sum("web"), free: sum("free"), adjust: sum("adjust"),
       netSold: sum("netSold"), earned: sum("earned"), paid: sum("paid"),
     },
     closingStock: stock,
