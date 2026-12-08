@@ -99,7 +99,7 @@ export default function RoyaltyView({
         </button>
         <button onClick={() => setAdding(true)} className={primaryBtn}>
           <Plus className="h-5 w-5" />
-          Online sale / return
+          Sale / return / specimen
         </button>
       </PageHeader>
 
@@ -302,7 +302,7 @@ export default function RoyaltyView({
         </div>
       </div>
 
-      <Modal open={adding} title="Online Sale / Return" onClose={() => setAdding(false)} wide>
+      <Modal open={adding} title="Sale / Return / Specimen" onClose={() => setAdding(false)} wide>
         {adding && (
           <DataForm<BookEntryRaw>
             fields={entryFields(books)}
