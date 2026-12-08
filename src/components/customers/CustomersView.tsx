@@ -9,6 +9,7 @@ import CustomerForm from "./CustomerForm";
 import { createCustomer, deleteCustomer, updateCustomer } from "@/app/customers/actions";
 import type { Customer } from "@/db/schema";
 import { formatDate } from "@/lib/date";
+import { customerTypeLabel } from "@/lib/validation";
 
 type Dialog = { kind: "add" } | { kind: "edit"; row: Customer } | { kind: "delete"; row: Customer } | null;
 
@@ -55,7 +56,7 @@ export default function CustomersView({ customers }: { customers: Customer[] }) 
           <table className="rtable w-full min-w-[820px] text-left text-base">
             <thead>
               <tr className="bg-muted text-sm uppercase tracking-wider text-muted-foreground">
-                {["Name", "Mobile", "Email", "City", "GSTIN", "Added"].map((h) => (
+                {["Name", "Type", "Mobile", "Email", "City", "GSTIN", "Added"].map((h) => (
                   <th key={h} className="px-4 py-3 font-medium first:rounded-l-lg">
                     {h}
                   </th>
@@ -71,6 +72,7 @@ export default function CustomersView({ customers }: { customers: Customer[] }) 
                       {c.name}
                     </Link>
                   </td>
+                  <td className="whitespace-nowrap px-4 py-4">{c.type ? customerTypeLabel(c.type) : "-"}</td>
                   <td className="px-4 py-4">{c.mobile}</td>
                   <td className="px-4 py-4">{c.email || "-"}</td>
                   <td className="px-4 py-4">{c.city || "-"}</td>
@@ -98,7 +100,7 @@ export default function CustomersView({ customers }: { customers: Customer[] }) 
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
                     {customers.length === 0 ? "No customers yet. Add your first customer." : "No customers match your search."}
                   </td>
                 </tr>
@@ -132,6 +134,7 @@ export default function CustomersView({ customers }: { customers: Customer[] }) 
               address: dialog.row.address,
               state: dialog.row.state,
               pincode: dialog.row.pincode,
+              type: dialog.row.type,
             }}
             onCancel={close}
             onSubmit={async (raw) => {

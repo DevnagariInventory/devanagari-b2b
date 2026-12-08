@@ -9,7 +9,7 @@ import { customers, invoices } from "@/db/schema";
 import { today } from "@/lib/date";
 import { FORM_ERROR, parseCustomer, pickStrings, type ActionResult } from "@/lib/validation";
 
-const KEYS = ["name", "mobile", "email", "city", "gstin", "address", "state", "pincode"] as const;
+const KEYS = ["name", "mobile", "email", "city", "gstin", "address", "state", "pincode", "type"] as const;
 const refresh = () => revalidatePath("/", "layout");
 
 export async function createCustomer(input: unknown): Promise<ActionResult> {

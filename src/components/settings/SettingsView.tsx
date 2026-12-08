@@ -15,6 +15,7 @@ const fields: FieldDef<keyof CompanyRaw>[] = [
   { key: "gstin", label: "GSTIN", maxLength: 15 },
   { key: "upiId", label: "UPI ID (for the payment QR)", placeholder: "name@bank" },
   { key: "invoicePrefix", label: "Invoice number prefix *", maxLength: 10 },
+  { key: "gatewayFeePercent", label: "Website payment gateway fee (%) *", inputMode: "decimal" },
   { key: "terms", label: "Terms & conditions (printed on invoices)", type: "textarea", rows: 3 },
 ];
 

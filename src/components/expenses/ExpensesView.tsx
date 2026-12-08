@@ -11,13 +11,26 @@ import { createExpense, deleteExpense, updateExpense } from "@/app/expenses/acti
 import type { Expense } from "@/db/schema";
 import { formatDate, monthStart, today } from "@/lib/date";
 import { formatINR } from "@/lib/format";
-import { EXPENSE_CATEGORIES, parseExpense, type ExpenseRaw } from "@/lib/validation-ops";
+import {
+  EXPENSE_CATEGORIES, expenseCategoryLabel, isExpenseCategory, parseExpense, type ExpenseRaw,
+} from "@/lib/validation-ops";
 
-const fields: FieldDef<keyof ExpenseRaw>[] = [
+const listed: string[] = EXPENSE_CATEGORIES.map((c) => c.value);
+const option = (c: string) => ({ value: c, label: expenseCategoryLabel(c) });
+
+/** `current` keeps an older category selectable while editing that entry. */
+const fields = (current = ""): FieldDef<keyof ExpenseRaw>[] => [
   { key: "description", label: "Description *", full: true, placeholder: "e.g. Printing cost for Nibandh Sanhita" },
   { key: "amount", label: "Amount (₹) *", inputMode: "decimal" },
   { key: "date", label: "Date *", type: "date" },
-  { key: "category", label: "Category", suggestions: EXPENSE_CATEGORIES },
+  {
+    key: "category", label: "Category *", type: "select", full: true,
+    options: [
+      { value: "", label: "Select a category" },
+      ...listed.map(option),
+      ...(current && !isExpenseCategory(current) ? [option(current)] : []),
+    ],
+  },
 ];
 
 type Dialog = { kind: "add" } | { kind: "edit"; row: Expense } | { kind: "delete"; row: Expense } | null;
@@ -30,7 +43,8 @@ export default function ExpensesView({ expenses }: { expenses: Expense[] }) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const close = () => setDialog(null);
 
-  const categories = useMemo(() => [...new Set(expenses.map((e) => e.category))].sort(), [expenses]);
+  // The standard list, followed by any older category still used by saved entries.
+  const categories = useMemo(() => [...new Set([...listed, ...expenses.map((e) => e.category)])], [expenses]);
 
   const q = query.trim().toLowerCase();
   const shown = expenses.filter(
@@ -71,7 +85,7 @@ export default function ExpensesView({ expenses }: { expenses: Expense[] }) {
           <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filter by category" className={selectCls}>
             <option value="">All categories</option>
             {categories.map((c) => (
-              <option key={c} value={c}>{c}</option>
+              <option key={c} value={c}>{expenseCategoryLabel(c)}</option>
             ))}
           </select>
           <label className="text-sm font-medium text-muted-foreground">
@@ -138,8 +152,8 @@ export default function ExpensesView({ expenses }: { expenses: Expense[] }) {
 
       <Modal open={dialog?.kind === "add"} title="Add Expense" onClose={close}>
         <DataForm<ExpenseRaw>
-          fields={fields}
-          initial={{ description: "", amount: "", date: today(), category: "General" }}
+          fields={fields()}
+          initial={{ description: "", amount: "", date: today(), category: "" }}
           parse={parseExpense}
           submitLabel="Add Expense"
           onCancel={close}
@@ -155,7 +169,7 @@ export default function ExpensesView({ expenses }: { expenses: Expense[] }) {
         {dialog?.kind === "edit" && (
           <DataForm<ExpenseRaw>
             key={dialog.row.id}
-            fields={fields}
+            fields={fields(dialog.row.category)}
             initial={{
               description: dialog.row.description,
               amount: String(dialog.row.amount),

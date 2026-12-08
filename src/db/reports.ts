@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { rows as query } from "./raw";
+import { royaltyByAuthor } from "./royalty";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -160,30 +161,15 @@ export async function getReport(type: ReportType, from: string, to: string): Pro
     }
 
     case "royalty": {
-      // Net copies = invoiced + online/retail - returns; royalty is on MRP, the same rule as the author ledger.
-      const rows = (await query<{ author: string; percent: number; units: number; royalty: number }>(sql`
-          with sold as (
-            select ii.product_id, ii.quantity as qty from invoice_items ii
-              join invoices i on i.id = ii.invoice_id where i.date between ${from} and ${to}
-            union all
-            select product_id, case when type = 'return' then -quantity else quantity end from book_entries
-              where type in ('online', 'retail', 'return') and date between ${from} and ${to}
-          )
-          select a.name as author, a.royalty_percent as percent,
-            coalesce(sum(s.qty), 0)::int as units,
-            coalesce(sum(s.qty * round((p.mrp * a.royalty_percent / 100)::numeric, 2)), 0)::float8 as royalty
-          from authors a
-            left join products p on p.author_id = a.id
-            left join sold s on s.product_id = p.id
-          group by a.id order by a.name`))
-        .map((r) => ({ ...r, percent: `${r.percent}%`, royalty: round2(r.royalty) }));
+      // The same calculation as the author ledger, so the two always agree.
+      const rows = await royaltyByAuthor(from, to);
       return {
         title: REPORT_TYPES.royalty,
-        description: "Royalty on MRP for net copies sold in the period (shops, online and retail, less returns).",
+        description: "Royalty for net copies sold in the period (shops, online and retail, less returns), using each book's royalty method.",
         usesRange: true,
         columns: [
           { key: "author", label: "Author", type: "text" },
-          { key: "percent", label: "Rate", type: "text" },
+          { key: "rate", label: "Rate", type: "text" },
           { key: "units", label: "Net copies sold", type: "number" },
           { key: "royalty", label: "Royalty earned", type: "money" },
         ],

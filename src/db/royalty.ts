@@ -1,20 +1,25 @@
 import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "./index";
 import {
-  authors, bookEntries, customers, invoiceItems, invoices, printOrders, products, royaltyPayments, stockMovements,
+  authors, bookEntries, customers, invoiceItems, invoices, printOrders, products, royaltyPayments, royaltyTerms,
+  stockMovements,
 } from "./schema";
-import { buildLedger, perCopyRoyalty, soldQty, type Flow, type FlowKind } from "../lib/royalty-math";
+import {
+  buildLedger, royaltyPerCopy, soldQty, termLabel, termOn, type Flow, type FlowKind,
+} from "../lib/royalty-math";
+import { today } from "../lib/date";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Invoice lines and non-invoice entries for these books: everything that earns (or takes back) royalty. */
 async function loadSales(productIds: number[]) {
-  if (productIds.length === 0) return { sold: [], entries: [] };
-  const [sold, entries] = await Promise.all([
+  if (productIds.length === 0) return { sold: [], entries: [], terms: [] };
+  const [sold, entries, terms] = await Promise.all([
     db
       .select({
         productId: invoiceItems.productId,
         quantity: invoiceItems.quantity,
+        unitPrice: invoiceItems.unitPrice,
         date: invoices.date,
         invoiceId: invoices.id,
         number: invoices.number,
@@ -31,8 +36,9 @@ async function loadSales(productIds: number[]) {
       .from(bookEntries)
       .where(inArray(bookEntries.productId, productIds))
       .orderBy(asc(bookEntries.date), asc(bookEntries.id)),
+    db.select().from(royaltyTerms).where(inArray(royaltyTerms.productId, productIds)),
   ]);
-  return { sold, entries };
+  return { sold, entries, terms };
 }
 
 type Sales = Awaited<ReturnType<typeof loadSales>>;
@@ -42,44 +48,142 @@ function entryKind(e: Sales["entries"][number]): FlowKind {
   return e.type === "online" || e.type === "retail" ? "direct" : "free";
 }
 
-const salesFlows = ({ sold, entries }: Sales): Flow[] => [
-  ...sold.map((s) => ({ productId: s.productId, date: s.date, kind: "b2b" as const, qty: s.quantity })),
-  ...entries.map((e) => ({ productId: e.productId, date: e.date, kind: entryKind(e), qty: e.quantity })),
+/** What royalty needs to know about a book: its prices and the author's default %. */
+type PricedBook = { id: number; mrp: number; price: number; percent: number };
+
+/** Royalty per copy for each sale or return, under the terms that applied to that sale. */
+function rater(books: PricedBook[], sales: Sales) {
+  const info = new Map(books.map((b) => [b.id, b]));
+  const rate = (productId: number, date: string, price: number | null) => {
+    const b = info.get(productId)!;
+    const term = termOn(sales.terms.filter((t) => t.productId === productId), date, b.percent);
+    return royaltyPerCopy(term, b.mrp, price ?? b.price);
+  };
+  return {
+    sold: (s: Sales["sold"][number]) => rate(s.productId, s.date, s.unitPrice),
+    entry: (e: Sales["entries"][number]) => {
+      // A return against an invoice takes back exactly what that invoice earned.
+      if (e.invoiceId !== null) {
+        const lines = sales.sold.filter((s) => s.invoiceId === e.invoiceId && s.productId === e.productId);
+        const copies = lines.reduce((n, s) => n + s.quantity, 0);
+        if (copies) return rate(e.productId, lines[0].date, lines.reduce((n, s) => n + s.unitPrice * s.quantity, 0) / copies);
+      }
+      return rate(e.productId, e.date, e.unitPrice);
+    },
+  };
+}
+
+const salesFlows = (sales: Sales, rate: ReturnType<typeof rater>): Flow[] => [
+  ...sales.sold.map((s) => ({
+    productId: s.productId, date: s.date, kind: "b2b" as const, qty: s.quantity, royalty: rate.sold(s),
+  })),
+  ...sales.entries.map((e) => ({
+    productId: e.productId, date: e.date, kind: entryKind(e), qty: e.quantity, royalty: rate.entry(e),
+  })),
 ];
 
-/** Per author: net copies sold by channel, royalty earned on MRP, paid so far and what is still due. */
-export async function listRoyalty() {
-  const [allAuthors, books, paid] = await Promise.all([
+/** Every author's books with what is needed to price their royalty, and all sales of those books. */
+async function authorSales() {
+  const [allAuthors, books] = await Promise.all([
     db.select().from(authors).orderBy(authors.name),
-    db.select({ id: products.id, authorId: products.authorId, mrp: products.mrp }).from(products).where(isNotNull(products.authorId)),
+    db
+      .select({ id: products.id, authorId: products.authorId, mrp: products.mrp, price: products.price })
+      .from(products)
+      .where(isNotNull(products.authorId)),
+  ]);
+  const percent = new Map(allAuthors.map((a) => [a.id, a.royaltyPercent]));
+  const priced = books.map((b) => ({ ...b, percent: percent.get(b.authorId!) ?? 0 }));
+  const sales = await loadSales(books.map((b) => b.id));
+  return { allAuthors, books: priced, sales, flows: salesFlows(sales, rater(priced, sales)) };
+}
+
+/** "10% of MRP", or "Mixed" when an author's books earn in different ways. */
+function rateSummary(bookIds: number[], terms: Sales["terms"], authorPercent: number) {
+  const labels = new Set(
+    bookIds.map((id) => termLabel(termOn(terms.filter((t) => t.productId === id), today(), authorPercent)))
+  );
+  if (labels.size === 0) return `${authorPercent}% of MRP`;
+  return labels.size === 1 ? [...labels][0] : "Mixed";
+}
+
+/** Net copies and royalty per author for sales and returns dated in the period. */
+export async function royaltyByAuthor(from: string, to: string) {
+  const { allAuthors, books, sales, flows } = await authorSales();
+  return allAuthors.map((a) => {
+    const mine = books.filter((b) => b.authorId === a.id).map((b) => b.id);
+    const within = flows.filter((f) => mine.includes(f.productId) && f.date >= from && f.date <= to);
+    return {
+      author: a.name,
+      rate: rateSummary(mine, sales.terms, a.royaltyPercent),
+      units: within.reduce((n, f) => n + soldQty(f), 0),
+      royalty: round2(within.reduce((n, f) => n + soldQty(f) * f.royalty!, 0)),
+    };
+  });
+}
+
+/** Per author: net copies sold by channel, royalty earned, paid so far and what is still due. */
+export async function listRoyalty() {
+  const [{ allAuthors, books, sales, flows }, paid] = await Promise.all([
+    authorSales(),
     db
       .select({ authorId: royaltyPayments.authorId, total: sql<number>`sum(${royaltyPayments.amount})`.mapWith(Number) })
       .from(royaltyPayments)
       .groupBy(royaltyPayments.authorId),
   ]);
-  const flows = salesFlows(await loadSales(books.map((b) => b.id)));
 
   return allAuthors.map((a) => {
-    const mine = new Map(books.filter((b) => b.authorId === a.id).map((b) => [b.id, perCopyRoyalty(b.mrp, a.royaltyPercent)]));
+    const mine = books.filter((b) => b.authorId === a.id).map((b) => b.id);
     let b2b = 0;
     let direct = 0;
     let earned = 0;
     for (const f of flows) {
-      const perCopy = mine.get(f.productId);
-      if (perCopy === undefined) continue;
+      if (!mine.includes(f.productId)) continue;
       const qty = soldQty(f);
       if (f.kind === "b2b" || f.kind === "b2bReturn") b2b += qty;
       else direct += qty;
-      earned += qty * perCopy;
+      earned += qty * f.royalty!;
     }
     const total = round2(paid.find((p) => p.authorId === a.id)?.total ?? 0);
     return {
-      id: a.id, name: a.name, percent: a.royaltyPercent,
+      id: a.id, name: a.name, rate: rateSummary(mine, sales.terms, a.royaltyPercent),
       b2b, direct, units: b2b + direct,
       earned: round2(earned), paid: total, due: round2(earned - total),
     };
   });
 }
+
+/** Each author's books with the royalty in force today and every saved change. */
+export async function listBookTerms() {
+  const [books, terms] = await Promise.all([
+    db
+      .select({
+        id: products.id, name: products.name, mrp: products.mrp, price: products.price,
+        author: authors.name, percent: authors.royaltyPercent,
+      })
+      .from(products)
+      .innerJoin(authors, eq(authors.id, products.authorId))
+      .orderBy(asc(products.name)),
+    db.select().from(royaltyTerms).orderBy(asc(royaltyTerms.effectiveFrom)),
+  ]);
+  return books.map((b) => {
+    const mine = terms.filter((t) => t.productId === b.id);
+    const now = termOn(mine, today(), b.percent);
+    return {
+      id: b.id,
+      name: b.name,
+      author: b.author,
+      method: now.method,
+      value: now.value,
+      cost: now.cost,
+      label: termLabel(now),
+      // At the normal selling price; real sales use the price actually charged.
+      perCopy: royaltyPerCopy(now, b.mrp, b.price),
+      history: mine.map((t) => ({ id: t.id, effectiveFrom: t.effectiveFrom, label: termLabel(t) })),
+    };
+  });
+}
+
+export type BookTermRow = Awaited<ReturnType<typeof listBookTerms>>[number];
 
 export type RoyaltyRow = Awaited<ReturnType<typeof listRoyalty>>[number];
 
@@ -140,14 +244,15 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
   const [author] = await db.select().from(authors).where(eq(authors.id, authorId));
   if (!author) return null;
 
-  const books = (
-    await db
-      .select({ id: products.id, name: products.name, sku: products.sku, isbn: products.isbn, mrp: products.mrp, stock: products.stock })
-      .from(products)
-      .where(eq(products.authorId, authorId))
-      .orderBy(asc(products.name))
-  ).map((b) => ({ ...b, perCopy: perCopyRoyalty(b.mrp, author.royaltyPercent) }));
-  const ids = books.map((b) => b.id);
+  const bookRows = await db
+    .select({
+      id: products.id, name: products.name, sku: products.sku, isbn: products.isbn,
+      mrp: products.mrp, price: products.price, stock: products.stock,
+    })
+    .from(products)
+    .where(eq(products.authorId, authorId))
+    .orderBy(asc(products.name));
+  const ids = bookRows.map((b) => b.id);
 
   const [sales, printed, movements, payments] = await Promise.all([
     loadSales(ids),
@@ -171,8 +276,14 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
       .orderBy(asc(royaltyPayments.date), asc(royaltyPayments.id)),
   ]);
 
+  const rate = rater(bookRows.map((b) => ({ ...b, percent: author.royaltyPercent })), sales);
+  // The basis in force at the end of the period.
+  const books = bookRows.map((b) => {
+    const term = termOn(sales.terms.filter((t) => t.productId === b.id), to, author.royaltyPercent);
+    return { ...b, term, perCopy: term.method === "profit" ? null : royaltyPerCopy(term, b.mrp, b.price) };
+  });
   const flows: Flow[] = [
-    ...salesFlows(sales),
+    ...salesFlows(sales, rate),
     ...printed.map((p) => ({ productId: p.productId, date: p.date, kind: "inward" as const, qty: p.qty })),
     ...movements.map((m) => ({
       productId: m.productId,
@@ -183,7 +294,6 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
   ];
   const ledger = buildLedger({ books, flows, payments, from, to });
   const inRange = (d: string) => d >= from && d <= to;
-  const perCopy = new Map(books.map((b) => [b.id, b.perCopy]));
   const title = new Map(books.map((b) => [b.id, b.name]));
 
   // Shop / distributor ledger: one row per invoice that sent or got back copies in the period.
@@ -202,7 +312,7 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
     if (!inRange(s.date)) continue;
     const row = invoiceRow(s);
     row.sent += s.quantity;
-    row.royalty += s.quantity * perCopy.get(s.productId)!;
+    row.royalty += s.quantity * rate.sold(s);
   }
   for (const e of sales.entries) {
     if (e.invoiceId === null || e.type !== "return" || !inRange(e.date)) continue;
@@ -210,7 +320,7 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
     if (!source) continue;
     const row = invoiceRow(source);
     row.returned += e.quantity;
-    row.royalty -= e.quantity * perCopy.get(e.productId)!;
+    row.royalty -= e.quantity * rate.entry(e);
   }
   const dispatches = [...byInvoice.values()]
     .map((r) => ({ ...r, net: r.sent - r.returned, royalty: round2(r.royalty) }))
@@ -230,7 +340,7 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
         channel: e.channel,
         reference: e.reference,
         qty,
-        royalty: round2(qty * perCopy.get(e.productId)!),
+        royalty: round2(qty * rate.entry(e)),
       };
     });
 

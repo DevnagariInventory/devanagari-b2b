@@ -1,11 +1,45 @@
 // Royalty and stock arithmetic for the author ledger. Pure (no database), so it can be checked on its own.
-//   Royalty per copy = MRP x royalty %
+//   Royalty per copy = MRP x %            (MRP based)
+//                    = (price - cost) x %  (profit based; never below zero)
+//                    = a fixed amount
 //   Net sold         = (shop/distributor sales + online/retail sales) - returns
 //   Closing stock    = opening stock + printed inward - (net sold + free/damaged) +/- stock corrections
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-export const perCopyRoyalty = (mrp: number, percent: number) => round2((mrp * percent) / 100);
+export const ROYALTY_METHODS = ["mrp", "profit", "fixed"] as const;
+export type RoyaltyMethod = (typeof ROYALTY_METHODS)[number];
+
+export interface RoyaltyTerm {
+  method: RoyaltyMethod;
+  value: number; // percent for mrp/profit, rupees per copy for fixed
+  cost: number; // cost per copy, used by the profit method
+}
+
+/** `price` is what one copy actually sold for, before GST. */
+export function royaltyPerCopy(term: RoyaltyTerm, mrp: number, price: number): number {
+  if (term.method === "fixed") return round2(term.value);
+  const base = term.method === "profit" ? Math.max(0, price - term.cost) : mrp;
+  return round2((base * term.value) / 100);
+}
+
+/** The terms in force on a date: the latest one that had started, else the author's % of MRP. */
+export function termOn(
+  terms: (RoyaltyTerm & { effectiveFrom: string })[],
+  date: string,
+  authorPercent: number
+): RoyaltyTerm {
+  let found: (RoyaltyTerm & { effectiveFrom: string }) | undefined;
+  for (const t of terms) {
+    if (t.effectiveFrom <= date && (!found || t.effectiveFrom > found.effectiveFrom)) found = t;
+  }
+  return found ?? { method: "mrp", value: authorPercent, cost: 0 };
+}
+
+export function termLabel(t: RoyaltyTerm): string {
+  if (t.method === "fixed") return `₹${t.value} per copy`;
+  return t.method === "profit" ? `${t.value}% of profit (cost ₹${t.cost})` : `${t.value}% of MRP`;
+}
 
 /** inward = printed/received, adjust = stock correction (signed), free = free or damaged copies. */
 export type FlowKind = "inward" | "adjust" | "b2b" | "b2bReturn" | "direct" | "directReturn" | "free";
@@ -15,6 +49,7 @@ export interface Flow {
   date: string; // yyyy-mm-dd
   kind: FlowKind;
   qty: number;
+  royalty?: number; // per copy, for sales and returns
 }
 
 const STOCK_SIGN: Record<FlowKind, number> = {
@@ -30,7 +65,6 @@ const stockDelta = (f: Flow) => STOCK_SIGN[f.kind] * f.qty;
 
 export interface LedgerBook {
   id: number;
-  perCopy: number;
   stock: number; // stock right now
 }
 
@@ -61,9 +95,9 @@ export function buildLedger(input: {
   to: string;
 }) {
   const { books, from, to } = input;
-  const perCopy = new Map(books.map((b) => [b.id, b.perCopy]));
-  const flows = input.flows.filter((f) => perCopy.has(f.productId));
-  const royaltyOf = (f: Flow) => soldQty(f) * perCopy.get(f.productId)!;
+  const ids = new Set(books.map((b) => b.id));
+  const flows = input.flows.filter((f) => ids.has(f.productId));
+  const royaltyOf = (f: Flow) => soldQty(f) * (f.royalty ?? 0);
   const inRange = (d: string) => d >= from && d <= to;
 
   // Work backwards from today's stock, so the ledger always agrees with the stock the app shows.

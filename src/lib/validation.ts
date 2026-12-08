@@ -38,9 +38,16 @@ export function parseCategory(raw: CategoryRaw) {
 // ---------- Customers ----------
 export interface CustomerRaw {
   name: string; mobile: string; email: string; city: string; gstin: string;
-  address: string; state: string; pincode: string;
+  address: string; state: string; pincode: string; type: string;
 }
-export type CustomerInput = CustomerRaw;
+export const CUSTOMER_TYPES = [
+  { value: "retailer", label: "Retailer" },
+  { value: "distributor", label: "Distributor" },
+  { value: "coaching", label: "Coaching Institute" },
+] as const;
+export type CustomerType = "" | (typeof CUSTOMER_TYPES)[number]["value"];
+export const customerTypeLabel = (t: string) => CUSTOMER_TYPES.find((x) => x.value === t)?.label ?? "Type not set";
+export type CustomerInput = Omit<CustomerRaw, "type"> & { type: CustomerType };
 
 export function parseCustomer(raw: CustomerRaw) {
   const errors: FieldErrors = {};
@@ -53,6 +60,7 @@ export function parseCustomer(raw: CustomerRaw) {
     address: raw.address.trim(),
     state: raw.state.trim(),
     pincode: raw.pincode.trim(),
+    type: CUSTOMER_TYPES.find((x) => x.value === raw.type)?.value ?? "",
   };
   if (!value.name) errors.name = "Name is required";
   if (!value.mobile) errors.mobile = "Mobile is required";

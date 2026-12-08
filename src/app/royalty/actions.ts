@@ -7,11 +7,12 @@ import { db } from "@/db";
 import { audit } from "@/db/audit";
 import { listRoyalty } from "@/db/royalty";
 import { moveStock } from "@/db/stock";
-import { authors, bookEntries, invoiceItems, invoices, products, royaltyPayments } from "@/db/schema";
+import { authors, bookEntries, invoiceItems, invoices, products, royaltyPayments, royaltyTerms } from "@/db/schema";
 import { today } from "@/lib/date";
 import { formatINR } from "@/lib/format";
+import { termLabel } from "@/lib/royalty-math";
 import { FORM_ERROR, pickStrings, type ActionResult } from "@/lib/validation";
-import { ENTRY_LABEL, parseBookEntry, parseRoyaltyPayment } from "@/lib/validation-ops";
+import { ENTRY_LABEL, parseBookEntry, parseRoyaltyPayment, parseRoyaltyTerm } from "@/lib/validation-ops";
 
 const refresh = () => revalidatePath("/", "layout");
 
@@ -51,7 +52,7 @@ export async function deleteRoyaltyPayment(id: number): Promise<ActionResult> {
   return { ok: true };
 }
 
-const ENTRY_KEYS = ["type", "productId", "quantity", "date", "channel", "invoiceNumber", "reference", "note"] as const;
+const ENTRY_KEYS = ["type", "productId", "quantity", "date", "channel", "invoiceNumber", "reference", "note", "price"] as const;
 const MOVEMENT = { online: "direct_sale", retail: "direct_sale", return: "return", free: "free", damaged: "damaged" } as const;
 
 /** Record an online/retail sale, a return, or free/damaged copies. Stock moves with it. */
@@ -108,10 +109,11 @@ export async function addBookEntry(input: unknown): Promise<ActionResult> {
       }
     }
 
-    const { invoiceNumber, ...entry } = value;
+    const { invoiceNumber, price, ...entry } = value;
     const [row] = await tx
       .insert(bookEntries)
-      .values({ ...entry, invoiceId, createdBy: user?.name ?? "", createdAt: today() })
+      // A return against an invoice is priced from that invoice, not from this form.
+      .values({ ...entry, unitPrice: invoiceId ? null : price, invoiceId, createdBy: user?.name ?? "", createdAt: today() })
       .returning();
     const delta = value.type === "return" ? value.quantity : -value.quantity;
     await moveStock(tx, book.id, delta, MOVEMENT[value.type], value.reference || value.channel || ENTRY_LABEL[value.type]);
@@ -141,6 +143,43 @@ export async function deleteBookEntry(id: number): Promise<ActionResult> {
     }
     throw e;
   }
+  refresh();
+  return { ok: true };
+}
+
+/** Set how a book earns royalty from a date. Saving the same date again replaces it. */
+export async function setRoyaltyTerm(productId: number, input: unknown): Promise<ActionResult> {
+  const no = await denied("admin");
+  if (no) return no;
+  const { errors, value } = parseRoyaltyTerm(pickStrings(input, ["method", "value", "cost", "effectiveFrom"] as const));
+  if (Object.keys(errors).length) return { ok: false, errors };
+  const [book] = await db.select().from(products).where(eq(products.id, productId));
+  if (!book) return { ok: false, errors: { [FORM_ERROR]: "This book no longer exists." } };
+  const user = await getUser();
+
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(royaltyTerms)
+      .values({ ...value, productId, createdBy: user?.name ?? "", createdAt: today() })
+      .onConflictDoUpdate({
+        target: [royaltyTerms.productId, royaltyTerms.effectiveFrom],
+        set: { method: value.method, value: value.value, cost: value.cost, createdBy: user?.name ?? "" },
+      });
+    await audit("update", "royalty", productId, `Royalty for "${book.name}": ${termLabel(value)} from ${value.effectiveFrom}`, tx);
+  });
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteRoyaltyTerm(id: number): Promise<ActionResult> {
+  const no = await denied("admin");
+  if (no) return no;
+  await db.transaction(async (tx) => {
+    const [term] = await tx.delete(royaltyTerms).where(eq(royaltyTerms.id, id)).returning();
+    if (term) {
+      await audit("delete", "royalty", term.productId, `Removed royalty terms ${termLabel(term)} from ${term.effectiveFrom}`, tx);
+    }
+  });
   refresh();
   return { ok: true };
 }

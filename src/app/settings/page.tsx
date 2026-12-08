@@ -22,6 +22,7 @@ export default async function SettingsPage() {
         upiId: c?.upiId ?? "",
         invoicePrefix: c?.invoicePrefix ?? "DP-",
         terms: c?.terms ?? "",
+        gatewayFeePercent: String(c?.gatewayFeePercent ?? 2),
       }}
       nextNumber={nextNumber}
     />

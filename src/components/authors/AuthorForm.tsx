@@ -44,7 +44,7 @@ export default function AuthorForm({ initial, onSubmit, onCancel }: Props) {
         {text("mobile", "Mobile", { inputMode: "numeric", placeholder: "10-digit number" })}
         {text("email", "Email", { type: "email", placeholder: "name@example.com" })}
       </div>
-      {text("royaltyPercent", "Royalty (% of MRP) *", { inputMode: "decimal" })}
+      {text("royaltyPercent", "Default royalty (% of MRP) *", { inputMode: "decimal" })}
       <FormFooter
         submitLabel={initial ? "Save Changes" : "Add Author"}
         pending={pending}

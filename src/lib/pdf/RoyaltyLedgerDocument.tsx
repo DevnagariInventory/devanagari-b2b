@@ -1,6 +1,7 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { AuthorStatement } from "@/db/royalty";
 import type { Company } from "@/db/schema";
+import type { RoyaltyTerm } from "@/lib/royalty-math";
 import { ENTRY_LABEL } from "@/lib/validation-ops";
 import { SANS } from "./fonts";
 import Logo, { hasLogo } from "./Logo";
@@ -78,6 +79,8 @@ const dmy = (iso: string) => iso.split("-").reverse().join("-");
 const qty = (n: number) => n.toLocaleString("en-IN");
 const money = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const rs = (n: number) => `₹${money(n)}`;
+const basis = (t: RoyaltyTerm) =>
+  t.method === "fixed" ? `₹${money(t.value)} प्रति पुस्तक` : t.method === "profit" ? `लाभ का ${t.value}%` : `MRP का ${t.value}%`;
 const MODE: Record<string, string> = { cash: "नकद (Cash)", upi: "UPI", bank: "बैंक ट्रांसफर", cheque: "चेक (Cheque)" };
 
 export default function RoyaltyLedgerDocument({
@@ -115,6 +118,9 @@ export default function RoyaltyLedgerDocument({
     ])
   );
   const t = ledger.totals;
+  const bases = [...new Set(books.map((b) => basis(b.term)))];
+  const authorBasis = bases.length === 0 ? `MRP का ${author.royaltyPercent}%` : bases.length === 1 ? bases[0] : "पुस्तक अनुसार (नीचे देखें)";
+  const hasProfit = books.some((b) => b.term.method === "profit");
 
   return (
     <Document title={`Royalty ledger ${author.name}`} author={company.name}>
@@ -141,19 +147,22 @@ export default function RoyaltyLedgerDocument({
 
         <Text style={s.h}>1. लेखक एवं पुस्तक का मूल विवरण (Author & Book Profile)</Text>
         <Table
-          cols={[{ h: "लेखक का नाम (Author)", w: 40 }, { h: "रॉयल्टी दर (Royalty %)", w: 25 }, { h: "स्टेटमेंट अवधि (Period)", w: 35 }]}
-          rows={[[author.name, `${author.royaltyPercent}% (MRP आधारित)`, `${dmy(from)} से ${dmy(to)}`]]}
+          cols={[{ h: "लेखक का नाम (Author)", w: 40 }, { h: "रॉयल्टी आधार (Basis)", w: 25 }, { h: "स्टेटमेंट अवधि (Period)", w: 35 }]}
+          rows={[[author.name, authorBasis, `${dmy(from)} से ${dmy(to)}`]]}
         />
         <View style={{ height: 5 }} />
         <Table
           cols={[
-            { h: "पुस्तक का शीर्षक (Book)", w: 38 },
-            { h: "पुस्तक कोड / ISBN", w: 22 },
-            { h: "MRP", w: 13, right: true },
-            { h: "प्रति पुस्तक रॉयल्टी", w: 14, right: true },
-            { h: "वर्तमान स्टॉक", w: 13, right: true },
+            { h: "पुस्तक का शीर्षक (Book)", w: 31 },
+            { h: "पुस्तक कोड / ISBN", w: 18 },
+            { h: "MRP", w: 11, right: true },
+            { h: "रॉयल्टी आधार", w: 18 },
+            { h: "प्रति पुस्तक रॉयल्टी", w: 12, right: true },
+            { h: "वर्तमान स्टॉक", w: 10, right: true },
           ]}
-          rows={books.map((b) => [b.name, b.isbn || b.sku, rs(b.mrp), rs(b.perCopy), qty(b.stock)])}
+          rows={books.map((b) => [
+            b.name, b.isbn || b.sku, rs(b.mrp), basis(b.term), b.perCopy === null ? "बिक्री अनुसार" : rs(b.perCopy), qty(b.stock),
+          ])}
         />
 
         <Text style={s.h} minPresenceAhead={80}>2. मासिक स्टॉक एवं रॉयल्टी सारांश (Monthly Stock & Royalty Summary)</Text>
@@ -221,6 +230,7 @@ export default function RoyaltyLedgerDocument({
             <Text style={{ fontWeight: 700 }}>कैलकुलेशन नियम एवं टिप्पणियाँ (Calculation Logic):</Text>
             <Text>• शुद्ध बिक्री: Net Sold = (B2B Sales + Direct Sales) - Sales Return. केवल शुद्ध बिक्री पर ही रॉयल्टी देय है।</Text>
             <Text>• शेष स्टॉक: Closing = Opening + Printed Inward - (Net Sold + Free/Damaged){hasAdjust ? " ± Adjustments" : ""}.</Text>
+            {hasProfit ? <Text>• लाभ आधारित रॉयल्टी: (बिक्री मूल्य - प्रति पुस्तक लागत) का निर्धारित प्रतिशत; लागत से कम मूल्य पर रॉयल्टी शून्य।</Text> : null}
             <Text>• कर कटौती (TDS): नियमानुसार लागू होने पर धारा 194J के अंतर्गत TDS कटौती अलग से समायोजित की जाएगी।</Text>
           </View>
           <View style={[s.between, { marginTop: 44 }]}>

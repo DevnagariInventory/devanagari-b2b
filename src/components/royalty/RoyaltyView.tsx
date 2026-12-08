@@ -8,14 +8,18 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import DataForm, { type FieldDef } from "@/components/ui/DataForm";
 import PageHeader, { iconBtnDanger, outlineBtn, primaryBtn } from "@/components/ui/PageHeader";
 import StatCard from "@/components/dashboard/StatCard";
-import { addBookEntry, deleteBookEntry, deleteRoyaltyPayment, payRoyalty } from "@/app/royalty/actions";
-import type { BookEntryRow, RoyaltyPaymentRow, RoyaltyRow } from "@/db/royalty";
+import {
+  addBookEntry, deleteBookEntry, deleteRoyaltyPayment, deleteRoyaltyTerm, payRoyalty, setRoyaltyTerm,
+} from "@/app/royalty/actions";
+import type { BookEntryRow, BookTermRow, RoyaltyPaymentRow, RoyaltyRow } from "@/db/royalty";
 import { formatDate, today } from "@/lib/date";
 import { formatINR } from "@/lib/format";
 import { cap } from "@/lib/labels";
 import { PAYMENT_MODES } from "@/lib/validation";
+import { ROYALTY_METHODS } from "@/lib/royalty-math";
 import {
-  ENTRY_LABEL, ENTRY_TYPES, parseBookEntry, parseRoyaltyPayment, type BookEntryRaw, type RoyaltyPaymentRaw,
+  ENTRY_LABEL, ENTRY_TYPES, ROYALTY_METHOD_LABEL, parseBookEntry, parseRoyaltyPayment, parseRoyaltyTerm,
+  type BookEntryRaw, type RoyaltyPaymentRaw, type RoyaltyTermRaw,
 } from "@/lib/validation-ops";
 
 const fields: FieldDef<keyof RoyaltyPaymentRaw>[] = [
@@ -24,6 +28,16 @@ const fields: FieldDef<keyof RoyaltyPaymentRaw>[] = [
   { key: "mode", label: "Payment mode *", type: "select", options: PAYMENT_MODES.map((m) => ({ value: m, label: cap(m) })) },
   { key: "reference", label: "Voucher / UTR / cheque no.", placeholder: "Optional" },
   { key: "note", label: "Remarks", placeholder: "Optional", full: true },
+];
+
+const termFields: FieldDef<keyof RoyaltyTermRaw>[] = [
+  {
+    key: "method", label: "Calculation *", type: "select", full: true,
+    options: ROYALTY_METHODS.map((m) => ({ value: m, label: ROYALTY_METHOD_LABEL[m] })),
+  },
+  { key: "value", label: "Percent, or ₹ per copy if fixed *", inputMode: "decimal" },
+  { key: "cost", label: "Cost per copy ₹ (profit based only)", inputMode: "decimal" },
+  { key: "effectiveFrom", label: "Applies to sales from *", type: "date", full: true },
 ];
 
 type BookOption = { id: number; name: string; sku: string; stock: number };
@@ -39,6 +53,7 @@ const entryFields = (books: BookOption[]): FieldDef<keyof BookEntryRaw>[] => [
   },
   { key: "quantity", label: "Copies *", inputMode: "numeric" },
   { key: "date", label: "Date *", type: "date" },
+  { key: "price", label: "Sold at ₹ per copy", inputMode: "decimal", placeholder: "Blank = book's selling price" },
   { key: "channel", label: "Channel", suggestions: ["Amazon", "Flipkart", "Website", "Book fair", "Office counter"] },
   { key: "reference", label: "Order / reference no.", placeholder: "Optional" },
   { key: "invoiceNumber", label: "Invoice no. (shop / distributor returns only)", placeholder: "e.g. DP-01000", full: true },
@@ -46,17 +61,20 @@ const entryFields = (books: BookOption[]): FieldDef<keyof BookEntryRaw>[] => [
 ];
 
 export default function RoyaltyView({
-  rows, payments, entries, books,
+  rows, payments, entries, books, terms,
 }: {
   rows: RoyaltyRow[];
   payments: RoyaltyPaymentRow[];
   entries: BookEntryRow[];
   books: BookOption[];
+  terms: BookTermRow[];
 }) {
   const [paying, setPaying] = useState<RoyaltyRow | null>(null);
   const [removing, setRemoving] = useState<RoyaltyPaymentRow | null>(null);
   const [adding, setAdding] = useState(false);
   const [removingEntry, setRemovingEntry] = useState<BookEntryRow | null>(null);
+  const [setting, setSetting] = useState<BookTermRow | null>(null);
+  const [removingTerm, setRemovingTerm] = useState<{ id: number; text: string } | null>(null);
 
   const totals = rows.reduce(
     (t, r) => ({ earned: t.earned + r.earned, paid: t.paid + r.paid, due: t.due + Math.max(r.due, 0) }),
@@ -73,7 +91,7 @@ export default function RoyaltyView({
       </PageHeader>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Royalty earned" value={formatINR(totals.earned)} icon={Coins} tone="blue" hint="On MRP" />
+        <StatCard label="Royalty earned" value={formatINR(totals.earned)} icon={Coins} tone="blue" />
         <StatCard label="Paid to authors" value={formatINR(totals.paid)} icon={Wallet} tone="green" />
         <StatCard label="Due to authors" value={formatINR(totals.due)} icon={IndianRupee} tone="amber" />
       </div>
@@ -94,7 +112,7 @@ export default function RoyaltyView({
               {rows.map((r) => (
                 <tr key={r.id} className="border-b border-border last:border-0 hover:bg-muted/50">
                   <td className="whitespace-nowrap px-3 py-3 font-semibold">{r.name}</td>
-                  <td className="px-3 py-3">{r.percent}%</td>
+                  <td className="whitespace-nowrap px-3 py-3">{r.rate}</td>
                   <td className="px-3 py-3">{r.b2b}</td>
                   <td className="px-3 py-3">{r.direct}</td>
                   <td className="px-3 py-3 font-semibold">{r.units}</td>
@@ -124,6 +142,60 @@ export default function RoyaltyView({
                   <td colSpan={9} className="px-4 py-12 text-center text-muted-foreground">
                     No authors yet. Add authors and link them to books to track royalty.
                   </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+        <h2 className="px-1 text-lg font-semibold">How each book earns</h2>
+        <p className="mb-3 px-1 text-sm text-muted-foreground">
+          MRP based, profit based or a fixed amount. A book with nothing set earns its author&apos;s % of MRP.
+        </p>
+        <div className="overflow-x-auto">
+          <table className="rtable w-full min-w-[760px] text-left text-base">
+            <thead>
+              <tr className="bg-muted text-sm uppercase tracking-wider text-muted-foreground">
+                {["Book", "Author", "Royalty now", "Per copy", "Changes"].map((h) => (
+                  <th key={h} className="whitespace-nowrap px-4 py-3 font-medium first:rounded-l-lg">{h}</th>
+                ))}
+                <th className="rounded-r-lg px-4 py-3" aria-label="Actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {terms.map((b) => (
+                <tr key={b.id} className="border-b border-border align-top last:border-0 hover:bg-muted/50">
+                  <td className="px-4 py-3 font-semibold">{b.name}</td>
+                  <td className="whitespace-nowrap px-4 py-3">{b.author}</td>
+                  <td className="whitespace-nowrap px-4 py-3">{b.label}</td>
+                  <td className="whitespace-nowrap px-4 py-3">{formatINR(b.perCopy)}</td>
+                  <td className="px-4 py-3 text-sm text-muted-foreground">
+                    {b.history.map((h) => (
+                      <div key={h.id} className="flex items-center gap-1 whitespace-nowrap">
+                        From {formatDate(h.effectiveFrom)}: {h.label}
+                        <button
+                          onClick={() => setRemovingTerm({ id: h.id, text: `${h.label} from ${formatDate(h.effectiveFrom)} for ${b.name}` })}
+                          aria-label="Remove royalty change"
+                          className="rounded p-1 text-red-500 hover:bg-red-500/10"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                    {b.history.length === 0 && "—"}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <button onClick={() => setSetting(b)} className={outlineBtn + " !h-10 whitespace-nowrap"}>
+                      Set royalty
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {terms.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">Link books to authors to set their royalty.</td>
                 </tr>
               )}
             </tbody>
@@ -216,7 +288,7 @@ export default function RoyaltyView({
             fields={entryFields(books)}
             initial={{
               type: "online", productId: "", quantity: "1", date: today(),
-              channel: "", invoiceNumber: "", reference: "", note: "",
+              channel: "", invoiceNumber: "", reference: "", note: "", price: "",
             }}
             parse={parseBookEntry}
             submitLabel="Save"
@@ -234,6 +306,44 @@ export default function RoyaltyView({
           />
         )}
       </Modal>
+
+      <Modal open={setting !== null} title={setting ? `Royalty · ${setting.name}` : ""} onClose={() => setSetting(null)}>
+        {setting && (
+          <DataForm<RoyaltyTermRaw>
+            key={setting.id}
+            fields={termFields}
+            initial={{
+              method: setting.method,
+              value: String(setting.value),
+              cost: setting.cost ? String(setting.cost) : "",
+              effectiveFrom: today(),
+            }}
+            parse={parseRoyaltyTerm}
+            submitLabel="Save"
+            onCancel={() => setSetting(null)}
+            footerNote={
+              <p className="text-sm text-muted-foreground">
+                Sales before this date keep their old royalty. Pick an earlier date to recalculate them too. Profit means the
+                price a copy sold for, minus its cost.
+              </p>
+            }
+            onSubmit={async (raw) => {
+              const res = await setRoyaltyTerm(setting.id, raw);
+              if (res.ok) setSetting(null);
+              return res;
+            }}
+          />
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        open={removingTerm !== null}
+        title="Remove Royalty Change"
+        confirmLabel="Remove"
+        message={removingTerm ? <>Remove {removingTerm.text}? Royalty for sales from that date is worked out again.</> : null}
+        onConfirm={() => (removingTerm ? deleteRoyaltyTerm(removingTerm.id) : Promise.resolve({ ok: true as const }))}
+        onClose={() => setRemovingTerm(null)}
+      />
 
       <ConfirmDialog
         open={removingEntry !== null}

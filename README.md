@@ -10,6 +10,7 @@ Data is stored in **Supabase** (Postgres) and book photos in **ImageKit**. Both 
 | --------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `DATABASE_URL`                                            | Supabase dashboard > **Connect** > Connection string (use the Transaction pooler, port 6543). Put your database password in place of `[YOUR-PASSWORD]` |
 | `IMAGEKIT_PRIVATE_KEY`, `NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT` | ImageKit dashboard > Developer options                                         |
+| `WEBSITE_SUMMARY_URL`, `WEBSITE_SUMMARY_SECRET`           | Optional, for website (B2C) figures. The URL is `https://<website>/api/erp/summary`; the secret is a random string of 32+ characters, set on the website as `ERP_SYNC_SECRET` too |
 | `AUTH_SECRET`                                             | A long random string that signs login cookies. Any 32+ characters; keep it secret. Changing it signs everyone out |
 
 Then:
@@ -45,7 +46,8 @@ out everywhere at once. If you deploy the app, set `AUTH_SECRET` (and the other 
 | Receivables    | Who owes what: by customer (0-30, 31-60, 61-90, 90+ days) or by invoice, with Record payment; open a customer for their statement |
 | Customers      | Directory, a page per customer, and a printable **statement of account** for any date range         |
 | Authors        | Directory, royalty percentage                                                                        |
-| Royalty        | Royalty on MRP for net copies sold (shops + online/retail - returns), online sale and return entries, payments, and a downloadable author ledger |
+| Royalty        | Royalty per book as MRP %, profit % or a fixed amount, from a chosen date, on net copies sold (shops + online/retail - returns), online sale and return entries, payments, and a downloadable author ledger |
+| Sales Channels | B2B collection by customer type, website (B2C) sales, gateway fee and bank amount, copies per book, website orders by day (totals only, no website customer details) |
 | Inventory      | One page with three views: stock levels (adjust stock, CSV download), totals by category, and the full movement history |
 | Payments       | Every payment received, with a search (new payments are recorded from Receivables)                    |
 | Expenses       | Categorised expenses with filters                                                                    |
@@ -72,6 +74,8 @@ On a database that already holds real data, apply the SQL files instead (each ru
 
     npm run db:migrate -- scripts/migrations/001_royalty_ledger.sql   # required for the royalty ledger
     npm run db:migrate -- scripts/migrations/002_enable_rls.sql       # closes the tables to Supabase's public API
+    npm run db:migrate -- scripts/migrations/003_sales_channels.sql   # required before running this version
+    npm run db:migrate -- scripts/migrations/004_royalty_methods.sql  # required before running this version
 
 Backups: Supabase keeps its own backups. Settings > Download backup also gives you a JSON file of all records.
 Book photos live in ImageKit (folder `devanagari-prakashan/products`) and are not part of that file.

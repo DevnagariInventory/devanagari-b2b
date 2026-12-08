@@ -29,6 +29,7 @@ export const customers = pgTable("customers", {
   address: text("address").notNull().default(""),
   state: text("state").notNull().default(""),
   pincode: text("pincode").notNull().default(""),
+  type: text("type", { enum: ["", "retailer", "distributor", "coaching"] }).notNull().default(""), // B2B segment
   createdAt: text("created_at").notNull(),
 });
 
@@ -177,9 +178,24 @@ export const bookEntries = pgTable("book_entries", {
   channel: text("channel").notNull().default(""), // e.g. Amazon, Flipkart, website
   reference: text("reference").notNull().default(""), // online order number, etc.
   note: text("note").notNull().default(""),
+  unitPrice: doublePrecision("unit_price"), // what each copy sold for; empty = the book's selling price
   createdBy: text("created_by").notNull().default(""),
   createdAt: text("created_at").notNull(),
 }).enableRLS();
+
+/** How a book earns royalty from a given date. A book with none earns the author's % of MRP. */
+export const royaltyTerms = pgTable("royalty_terms", {
+  id: serial("id").primaryKey(),
+  productId: integer("product_id")
+    .notNull()
+    .references(() => products.id, { onDelete: "cascade" }),
+  method: text("method", { enum: ["mrp", "profit", "fixed"] }).notNull(),
+  value: doublePrecision("value").notNull(), // percent for mrp/profit, rupees per copy for fixed
+  cost: doublePrecision("cost").notNull().default(0), // cost per copy, used by the profit method
+  effectiveFrom: text("effective_from").notNull(),
+  createdBy: text("created_by").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+}, (t) => [uniqueIndex("royalty_terms_product_from_unique").on(t.productId, t.effectiveFrom)]).enableRLS();
 
 export const printingPresses = pgTable("printing_presses", {
   id: serial("id").primaryKey(),
@@ -234,6 +250,7 @@ export const company = pgTable("company", {
   terms: text("terms").notNull().default(""),
   upiId: text("upi_id").notNull().default(""),
   invoicePrefix: text("invoice_prefix").notNull().default("DP-"),
+  gatewayFeePercent: doublePrecision("gateway_fee_percent").notNull().default(2), // cut taken on website payments
 });
 
 // ---------- Users ----------

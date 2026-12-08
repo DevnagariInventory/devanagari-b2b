@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, BarChart3, Users, BookOpen, PenTool, Tag, FileText, Boxes, IndianRupee, Coins, Wallet, Printer,
-  LineChart, ShieldCheck, Settings, FileSignature, Hourglass, UserCog, ShoppingCart, Library, Factory, Landmark, Lock,
+  LineChart, ShieldCheck, Settings, FileSignature, Hourglass, UserCog, ShoppingCart, Library, Factory, Landmark, Lock, Globe,
   type LucideIcon,
 } from "lucide-react";
 import { canOpen, type Role } from "@/lib/auth/access";
@@ -56,6 +56,7 @@ export const navEntries: NavEntry[] = [
     label: "Finance",
     icon: Landmark,
     items: [
+      { label: "Sales Channels", path: "/channels", icon: Globe },
       { label: "Expenses", path: "/expenses", icon: Wallet },
       { label: "Analytics", path: "/analytics", icon: BarChart3 },
       { label: "Reports", path: "/reports", icon: LineChart },

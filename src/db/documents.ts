@@ -4,6 +4,7 @@ import { company, type Company, type Customer } from "./schema";
 
 const EMPTY_COMPANY: Company = {
   id: 1, name: "Your Company", address: "", phone: "", email: "", gstin: "", terms: "", upiId: "", invoicePrefix: "DP-",
+  gatewayFeePercent: 2,
 };
 
 export async function getCompany(): Promise<Company> {

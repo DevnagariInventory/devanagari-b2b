@@ -1,6 +1,8 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { IndianRupee, Users, BookOpen, TrendingUp, ShoppingCart, AlertTriangle } from "lucide-react";
 import StatCard from "@/components/dashboard/StatCard";
+import CollectionSummary from "@/components/dashboard/CollectionSummary";
 import SalesTrend from "@/components/dashboard/SalesTrend";
 import TopSellingBooks from "@/components/dashboard/TopSellingBooks";
 import { getDashboard } from "@/db/dashboard";
@@ -10,7 +12,7 @@ import { requireUser } from "@/lib/auth/current";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  await requireUser();
+  const user = await requireUser();
   const { stats, salesTrend, topSellingBooks } = await getDashboard();
 
   return (
@@ -45,6 +47,13 @@ export default async function DashboardPage() {
         />
         <StatCard label="Avg Order" value={formatINR(stats.avgOrder)} icon={TrendingUp} tone="purple" />
       </div>
+
+      {user.role === "admin" && (
+        // Loaded on its own, so a slow website never holds up the rest of the dashboard.
+        <Suspense fallback={<p className="text-base text-muted-foreground">Loading collection…</p>}>
+          <CollectionSummary />
+        </Suspense>
+      )}
 
       <div className="grid gap-4 xl:grid-cols-[1fr_452px]">
         <SalesTrend data={salesTrend} />

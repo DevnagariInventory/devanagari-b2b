@@ -8,7 +8,7 @@ import { company } from "@/db/schema";
 import { pickStrings, type ActionResult } from "@/lib/validation";
 import { parseCompany } from "@/lib/validation-ops";
 
-const KEYS = ["name", "address", "phone", "email", "gstin", "upiId", "invoicePrefix", "terms"] as const;
+const KEYS = ["name", "address", "phone", "email", "gstin", "upiId", "invoicePrefix", "terms", "gatewayFeePercent"] as const;
 
 export async function saveCompany(input: unknown): Promise<ActionResult> {
   const no = await denied("admin");

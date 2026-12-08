@@ -1,6 +1,7 @@
 import {
   EMAIL_RE, GSTIN_RE, PAYMENT_MODES, num, type FieldErrors, type PaymentMode,
 } from "./validation";
+import { ROYALTY_METHODS, type RoyaltyMethod } from "./royalty-math";
 
 // Validation for the operations side: payments, expenses, presses, print orders, stock, settings.
 // Pure functions shared by the forms (instant feedback) and the server actions (the real check).
@@ -49,11 +50,11 @@ export const ENTRY_LABEL: Record<EntryType, string> = {
 
 export interface BookEntryRaw {
   type: string; productId: string; quantity: string; date: string;
-  channel: string; invoiceNumber: string; reference: string; note: string;
+  channel: string; invoiceNumber: string; reference: string; note: string; price: string;
 }
 export interface BookEntryInput {
   type: EntryType; productId: number; quantity: number; date: string;
-  channel: string; invoiceNumber: string; reference: string; note: string;
+  channel: string; invoiceNumber: string; reference: string; note: string; price: number | null;
 }
 
 export function parseBookEntry(raw: BookEntryRaw) {
@@ -68,7 +69,10 @@ export function parseBookEntry(raw: BookEntryRaw) {
     invoiceNumber: raw.type === "return" ? raw.invoiceNumber.trim() : "",
     reference: raw.reference.trim(),
     note: raw.note.trim(),
+    // Free and damaged copies have no selling price.
+    price: raw.price.trim() && raw.type !== "free" && raw.type !== "damaged" ? num(raw.price) : null,
   };
+  if (value.price !== null && !(value.price >= 0 && value.price <= 100000)) errors.price = "Enter a price from 0 to 1,00,000";
   if (!(ENTRY_TYPES as readonly string[]).includes(raw.type)) errors.type = "Select a type";
   if (!Number.isInteger(value.productId) || value.productId <= 0) errors.productId = "Select a book";
   if (!Number.isInteger(value.quantity) || value.quantity <= 0) errors.quantity = "Whole number above 0";
@@ -81,10 +85,56 @@ export function parseBookEntry(raw: BookEntryRaw) {
   return { errors, value };
 }
 
+// ---------- Royalty terms (how one book earns, from a date) ----------
+export const ROYALTY_METHOD_LABEL: Record<RoyaltyMethod, string> = {
+  mrp: "MRP based (%)", profit: "Profit based (%)", fixed: "Fixed amount (₹ per copy)",
+};
+
+export interface RoyaltyTermRaw { method: string; value: string; cost: string; effectiveFrom: string }
+
+export function parseRoyaltyTerm(raw: RoyaltyTermRaw) {
+  const errors: FieldErrors = {};
+  const method = ROYALTY_METHODS.find((m) => m === raw.method) ?? "mrp";
+  const value = {
+    method,
+    value: num(raw.value),
+    cost: method === "profit" ? num(raw.cost) : 0,
+    effectiveFrom: raw.effectiveFrom.trim(),
+  };
+  if (method !== raw.method) errors.method = "Select a method";
+  if (method === "fixed") {
+    if (!(value.value >= 0 && value.value <= 100000)) errors.value = "Enter rupees per copy";
+  } else if (!(value.value >= 0 && value.value <= 100)) errors.value = "Enter a percentage from 0 to 100";
+  if (method === "profit" && !(value.cost > 0 && value.cost <= 100000)) errors.cost = "Enter the cost of one copy";
+  if (!isValidDate(value.effectiveFrom) || value.effectiveFrom < "2000-01-01") errors.effectiveFrom = "Enter a valid date";
+  return { errors, value };
+}
+
 // ---------- Expenses ----------
+/** `value` is what gets saved and shown in tables and reports; the Hindi meaning is shown in the dropdowns. */
 export const EXPENSE_CATEGORIES = [
-  "General", "Printing", "Paper", "Transport", "Salaries", "Rent", "Marketing", "Utilities", "Office", "Other",
+  { value: "Salary", hindi: "कर्मचारी वेतन" },
+  { value: "Printing", hindi: "पुस्तक छपाई" },
+  { value: "Transport", hindi: "माल ढुलाई" },
+  { value: "Packing", hindi: "पैकिंग" },
+  { value: "Rent", hindi: "कार्यालय किराया" },
+  { value: "Electricity", hindi: "बिजली" },
+  { value: "Marketing", hindi: "विज्ञापन" },
+  { value: "Website", hindi: "वेबसाइट खर्च" },
+  { value: "Software", hindi: "सॉफ्टवेयर और सर्वर" },
+  { value: "Courier", hindi: "ऑनलाइन ऑर्डर डिलीवरी" },
+  { value: "Professional Fees", hindi: "CA एवं कानूनी सेवाएँ" },
+  { value: "Royalty", hindi: "लेखक रॉयल्टी" },
+  { value: "Office Expenses", hindi: "अन्य कार्यालय खर्च" },
 ] as const;
+
+export const isExpenseCategory = (c: string) => EXPENSE_CATEGORIES.some((x) => x.value === c);
+
+/** "Salary – कर्मचारी वेतन"; older categories not in the list are shown as they are. */
+export function expenseCategoryLabel(c: string) {
+  const found = EXPENSE_CATEGORIES.find((x) => x.value === c);
+  return found ? `${found.value} – ${found.hindi}` : c;
+}
 
 export interface ExpenseRaw { description: string; amount: string; date: string; category: string }
 export interface ExpenseInput { description: string; amount: number; date: string; category: string }
@@ -96,13 +146,14 @@ export function parseExpense(raw: ExpenseRaw) {
     description: raw.description.trim(),
     amount: money(amount),
     date: raw.date.trim(),
-    category: raw.category.trim() || "General",
+    category: raw.category.trim(),
   };
   if (!value.description) errors.description = "Description is required";
   else if (value.description.length > 200) errors.description = "Keep it under 200 characters";
   if (!(amount > 0)) errors.amount = "Enter an amount above 0";
   if (!isValidDate(value.date)) errors.date = "Enter a valid date";
-  if (value.category.length > 40) errors.category = "Too long";
+  if (!value.category) errors.category = "Choose a category";
+  else if (value.category.length > 40) errors.category = "Too long";
   return { errors, value };
 }
 
@@ -199,9 +250,9 @@ export function parseStockAdjust(raw: StockAdjustRaw) {
 // ---------- Company settings ----------
 export interface CompanyRaw {
   name: string; address: string; phone: string; email: string; gstin: string;
-  upiId: string; invoicePrefix: string; terms: string;
+  upiId: string; invoicePrefix: string; terms: string; gatewayFeePercent: string;
 }
-export type CompanyInput = CompanyRaw;
+export type CompanyInput = Omit<CompanyRaw, "gatewayFeePercent"> & { gatewayFeePercent: number };
 
 export function parseCompany(raw: CompanyRaw) {
   const errors: FieldErrors = {};
@@ -214,8 +265,10 @@ export function parseCompany(raw: CompanyRaw) {
     upiId: raw.upiId.trim(),
     invoicePrefix: raw.invoicePrefix.trim(),
     terms: raw.terms.trim(),
+    gatewayFeePercent: num(raw.gatewayFeePercent),
   };
   if (!value.name) errors.name = "Business name is required";
+  if (!(value.gatewayFeePercent >= 0 && value.gatewayFeePercent <= 10)) errors.gatewayFeePercent = "Enter a percentage from 0 to 10";
   if (value.email && !EMAIL_RE.test(value.email)) errors.email = "Enter a valid email";
   if (value.gstin && !GSTIN_RE.test(value.gstin)) errors.gstin = "Enter a valid 15-character GSTIN";
   if (value.upiId && !/^[\w.\-]{2,}@[A-Za-z]{2,}$/.test(value.upiId)) errors.upiId = "Looks like name@bank";

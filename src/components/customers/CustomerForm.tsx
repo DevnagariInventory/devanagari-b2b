@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Field, FormFooter, formErrorOf, inputCls, type SubmitFn } from "@/components/ui/Field";
-import { parseCustomer, type CustomerRaw, type FieldErrors } from "@/lib/validation";
+import { CUSTOMER_TYPES, parseCustomer, type CustomerRaw, type FieldErrors } from "@/lib/validation";
 
 interface Props {
   initial?: CustomerRaw;
@@ -11,7 +11,7 @@ interface Props {
 }
 
 export default function CustomerForm({ initial, onSubmit, onCancel }: Props) {
-  const [v, setV] = useState<CustomerRaw>(initial ?? { name: "", mobile: "", email: "", city: "", gstin: "", address: "", state: "", pincode: "" });
+  const [v, setV] = useState<CustomerRaw>(initial ?? { name: "", mobile: "", email: "", city: "", gstin: "", address: "", state: "", pincode: "", type: "" });
   const [errors, setErrors] = useState<FieldErrors>({});
   const [pending, startTransition] = useTransition();
 
@@ -40,6 +40,14 @@ export default function CustomerForm({ initial, onSubmit, onCancel }: Props) {
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
       {text("name", "Name *", { autoFocus: true, placeholder: "Customer or company name" })}
+      <Field label="Customer type" error={errors.type}>
+        <select value={v.type} onChange={(e) => setV({ ...v, type: e.target.value })} className={inputCls(errors.type)}>
+          <option value="">Not set</option>
+          {CUSTOMER_TYPES.map((t) => (
+            <option key={t.value} value={t.value}>{t.label}</option>
+          ))}
+        </select>
+      </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         {text("mobile", "Mobile *", { inputMode: "numeric", placeholder: "10-digit number" })}
         {text("email", "Email", { type: "email", placeholder: "name@example.com" })}
