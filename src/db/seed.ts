@@ -5,8 +5,9 @@ import "./load-env"; // must come first: reads .env before the database connecti
 import { sql } from "drizzle-orm";
 import { db, sql as pg } from "./index";
 import { deleteImage } from "../lib/imagekit";
+import { EXPENSE_CATEGORIES } from "../lib/validation-ops";
 import {
-  authors, categories, company, customers, expenses, invoiceItems, invoices, printOrders, printingPresses,
+  authors, categories, company, customers, expenseCategories, expenses, invoiceItems, invoices, printOrders, printingPresses,
   productImages, products, stockMovements,
 } from "./schema";
 
@@ -20,7 +21,7 @@ async function main() {
     // One statement empties every table and restarts the ids from 1.
     await db.execute(sql`truncate table
       audit_logs, print_orders, printing_presses, royalty_payments, payments, stock_movements, product_images,
-      quotation_items, quotations, book_entries, royalty_terms,
+      quotation_items, quotations, book_entries, royalty_terms, expense_categories,
       invoice_items, invoices, expenses, products, customers, authors, categories, company
       restart identity cascade`);
   } else {
@@ -35,6 +36,11 @@ async function main() {
   }
 
   const day = "2026-09-18";
+
+  await db
+    .insert(expenseCategories)
+    .values(EXPENSE_CATEGORIES.map((c, i) => ({ name: c.value, hindi: c.hindi, sortOrder: i + 1, createdAt: day })))
+    .onConflictDoNothing();
 
   const [cat] = await db
     .insert(categories)

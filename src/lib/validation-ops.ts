@@ -111,7 +111,10 @@ export function parseRoyaltyTerm(raw: RoyaltyTermRaw) {
 }
 
 // ---------- Expenses ----------
-/** `value` is what gets saved and shown in tables and reports; the Hindi meaning is shown in the dropdowns. */
+/**
+ * The categories a new database starts with. After that the expense_categories table is the list: it is edited
+ * from the Expenses page. The name is what gets saved on an expense; the Hindi meaning is shown in dropdowns.
+ */
 export const EXPENSE_CATEGORIES = [
   { value: "Salary", hindi: "कर्मचारी वेतन" },
   { value: "Printing", hindi: "पुस्तक छपाई" },
@@ -128,12 +131,22 @@ export const EXPENSE_CATEGORIES = [
   { value: "Office Expenses", hindi: "अन्य कार्यालय खर्च" },
 ] as const;
 
-export const isExpenseCategory = (c: string) => EXPENSE_CATEGORIES.some((x) => x.value === c);
+/** "Salary – कर्मचारी वेतन"; a category no longer in the list is shown as it is. */
+export function expenseCategoryLabel(c: string, list: readonly { name: string; hindi: string }[]) {
+  const hindi = list.find((x) => x.name === c)?.hindi;
+  return hindi ? `${c} – ${hindi}` : c;
+}
 
-/** "Salary – कर्मचारी वेतन"; older categories not in the list are shown as they are. */
-export function expenseCategoryLabel(c: string) {
-  const found = EXPENSE_CATEGORIES.find((x) => x.value === c);
-  return found ? `${found.value} – ${found.hindi}` : c;
+export interface CategoryRaw { name: string; hindi: string }
+
+export function parseExpenseCategory(raw: CategoryRaw) {
+  const errors: FieldErrors = {};
+  const clean = (s: string) => s.trim().replace(/\s+/g, " ");
+  const value: CategoryRaw = { name: clean(raw.name), hindi: clean(raw.hindi) };
+  if (!value.name) errors.name = "Name is required";
+  else if (value.name.length > 40) errors.name = "Keep it under 40 characters";
+  if (value.hindi.length > 60) errors.hindi = "Keep it under 60 characters";
+  return { errors, value };
 }
 
 export interface ExpenseRaw { description: string; amount: string; date: string; category: string }

@@ -1,7 +1,7 @@
 import { and, between, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "./index";
 import { bookEntries, company, customers, invoiceItems, invoices, payments, products } from "./schema";
-import { b2cMoney, mergeBookSales, webByDay } from "../lib/channel-math";
+import { b2cMoney, dailyMoney, mergeBookSales, webByDay } from "../lib/channel-math";
 import { CUSTOMER_TYPES, customerTypeLabel } from "../lib/validation";
 import { fetchWebsiteSummary } from "../lib/website-summary";
 
@@ -13,13 +13,14 @@ async function b2bCollection(from: string, to: string) {
     .select({
       type: customers.type,
       mode: payments.mode,
+      date: payments.date,
       total: sql<number>`sum(${payments.amount})`.mapWith(Number),
     })
     .from(payments)
     .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
     .innerJoin(customers, eq(customers.id, invoices.customerId))
     .where(between(payments.date, from, to))
-    .groupBy(customers.type, payments.mode);
+    .groupBy(customers.type, payments.mode, payments.date);
 
   const byType = [...CUSTOMER_TYPES.map((t) => t.value), "" as const]
     .map((type) => {
@@ -32,7 +33,8 @@ async function b2bCollection(from: string, to: string) {
     .filter((r) => r.type !== "" || r.total !== 0);
 
   const sum = (key: "bank" | "cash" | "total") => round2(byType.reduce((s, r) => s + r[key], 0));
-  return { byType, bank: sum("bank"), cash: sum("cash"), total: sum("total") };
+  const daily = paid.filter((p) => p.mode !== "cash").map((p) => ({ date: p.date, bank: p.total }));
+  return { byType, daily, bank: sum("bank"), cash: sum("cash"), total: sum("total") };
 }
 
 async function feePercent() {
@@ -81,5 +83,6 @@ export async function getChannelReport(from: string, to: string) {
     ...money,
     books: mergeBookSales(books, b2bQty, web.ok ? web.books : []),
     days: web.ok ? webByDay(web.days, web.books) : [],
+    daily: dailyMoney(from, to, money.b2b.daily, web.ok ? web.days : [], money.feePercent),
   };
 }

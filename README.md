@@ -76,6 +76,8 @@ On a database that already holds real data, apply the SQL files instead (each ru
     npm run db:migrate -- scripts/migrations/002_enable_rls.sql       # closes the tables to Supabase's public API
     npm run db:migrate -- scripts/migrations/003_sales_channels.sql   # required before running this version
     npm run db:migrate -- scripts/migrations/004_royalty_methods.sql  # required before running this version
+    npm run db:migrate -- scripts/migrations/005_expense_categories.sql # required before running this version
+    npm run db:migrate -- scripts/migrations/006_standard_expense_categories.sql # run once, after 005
 
 Backups: Supabase keeps its own backups. Settings > Download backup also gives you a JSON file of all records.
 Book photos live in ImageKit (folder `devanagari-prakashan/products`) and are not part of that file.

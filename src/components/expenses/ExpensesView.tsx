@@ -5,21 +5,27 @@ import { CalendarDays, IndianRupee, Pencil, Plus, Search, Tag, Trash2 } from "lu
 import Modal from "@/components/ui/Modal";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import DataForm, { type FieldDef } from "@/components/ui/DataForm";
-import PageHeader, { iconBtn, iconBtnDanger, primaryBtn, searchCls, selectCls } from "@/components/ui/PageHeader";
+import PageHeader, { iconBtn, iconBtnDanger, outlineBtn, primaryBtn, searchCls, selectCls } from "@/components/ui/PageHeader";
 import StatCard from "@/components/dashboard/StatCard";
-import { createExpense, deleteExpense, updateExpense } from "@/app/expenses/actions";
-import type { Expense } from "@/db/schema";
+import {
+  addExpenseCategory, createExpense, deleteExpense, deleteExpenseCategory, updateExpense, updateExpenseCategory,
+} from "@/app/expenses/actions";
+import type { Expense, expenseCategories } from "@/db/schema";
 import { formatDate, monthStart, today } from "@/lib/date";
 import { formatINR } from "@/lib/format";
 import {
-  EXPENSE_CATEGORIES, expenseCategoryLabel, isExpenseCategory, parseExpense, type ExpenseRaw,
+  expenseCategoryLabel, parseExpense, parseExpenseCategory, type CategoryRaw, type ExpenseRaw,
 } from "@/lib/validation-ops";
 
-const listed: string[] = EXPENSE_CATEGORIES.map((c) => c.value);
-const option = (c: string) => ({ value: c, label: expenseCategoryLabel(c) });
+type Category = typeof expenseCategories.$inferSelect;
 
-/** `current` keeps an older category selectable while editing that entry. */
-const fields = (current = ""): FieldDef<keyof ExpenseRaw>[] => [
+const categoryFields: FieldDef<keyof CategoryRaw>[] = [
+  { key: "name", label: "Category name *", placeholder: "e.g. Travel", maxLength: 40 },
+  { key: "hindi", label: "Hindi name", placeholder: "जैसे यात्रा खर्च", maxLength: 60 },
+];
+
+/** `current` keeps a removed category selectable while editing that entry. */
+const fields = (list: Category[], current = ""): FieldDef<keyof ExpenseRaw>[] => [
   { key: "description", label: "Description *", full: true, placeholder: "e.g. Printing cost for Nibandh Sanhita" },
   { key: "amount", label: "Amount (₹) *", inputMode: "decimal" },
   { key: "date", label: "Date *", type: "date" },
@@ -27,15 +33,24 @@ const fields = (current = ""): FieldDef<keyof ExpenseRaw>[] => [
     key: "category", label: "Category *", type: "select", full: true,
     options: [
       { value: "", label: "Select a category" },
-      ...listed.map(option),
-      ...(current && !isExpenseCategory(current) ? [option(current)] : []),
+      ...[...list.map((c) => c.name), ...(current && !list.some((c) => c.name === current) ? [current] : [])].map((c) => ({
+        value: c,
+        label: expenseCategoryLabel(c, list),
+      })),
     ],
   },
 ];
 
-type Dialog = { kind: "add" } | { kind: "edit"; row: Expense } | { kind: "delete"; row: Expense } | null;
+type Dialog =
+  | { kind: "add" }
+  | { kind: "edit"; row: Expense }
+  | { kind: "delete"; row: Expense }
+  | { kind: "categories" }
+  | { kind: "editCategory"; category: Category }
+  | { kind: "removeCategory"; category: Category }
+  | null;
 
-export default function ExpensesView({ expenses }: { expenses: Expense[] }) {
+export default function ExpensesView({ expenses, categoryList }: { expenses: Expense[]; categoryList: Category[] }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [from, setFrom] = useState("");
@@ -43,8 +58,11 @@ export default function ExpensesView({ expenses }: { expenses: Expense[] }) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const close = () => setDialog(null);
 
-  // The standard list, followed by any older category still used by saved entries.
-  const categories = useMemo(() => [...new Set([...listed, ...expenses.map((e) => e.category)])], [expenses]);
+  // For the filter: the list, followed by any removed category still used by saved entries.
+  const categories = useMemo(
+    () => [...new Set([...categoryList.map((c) => c.name), ...expenses.map((e) => e.category)])],
+    [categoryList, expenses]
+  );
 
   const q = query.trim().toLowerCase();
   const shown = expenses.filter(
@@ -64,6 +82,10 @@ export default function ExpensesView({ expenses }: { expenses: Expense[] }) {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Money" title="Expenses">
+        <button onClick={() => setDialog({ kind: "categories" })} className={outlineBtn}>
+          <Tag className="h-5 w-5" />
+          Categories
+        </button>
         <button onClick={() => setDialog({ kind: "add" })} className={primaryBtn}>
           <Plus className="h-5 w-5" />
           Add Expense
@@ -85,7 +107,7 @@ export default function ExpensesView({ expenses }: { expenses: Expense[] }) {
           <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filter by category" className={selectCls}>
             <option value="">All categories</option>
             {categories.map((c) => (
-              <option key={c} value={c}>{expenseCategoryLabel(c)}</option>
+              <option key={c} value={c}>{expenseCategoryLabel(c, categoryList)}</option>
             ))}
           </select>
           <label className="text-sm font-medium text-muted-foreground">
@@ -152,7 +174,7 @@ export default function ExpensesView({ expenses }: { expenses: Expense[] }) {
 
       <Modal open={dialog?.kind === "add"} title="Add Expense" onClose={close}>
         <DataForm<ExpenseRaw>
-          fields={fields()}
+          fields={fields(categoryList)}
           initial={{ description: "", amount: "", date: today(), category: "" }}
           parse={parseExpense}
           submitLabel="Add Expense"
@@ -169,7 +191,7 @@ export default function ExpensesView({ expenses }: { expenses: Expense[] }) {
         {dialog?.kind === "edit" && (
           <DataForm<ExpenseRaw>
             key={dialog.row.id}
-            fields={fields(dialog.row.category)}
+            fields={fields(categoryList, dialog.row.category)}
             initial={{
               description: dialog.row.description,
               amount: String(dialog.row.amount),
@@ -187,6 +209,73 @@ export default function ExpensesView({ expenses }: { expenses: Expense[] }) {
           />
         )}
       </Modal>
+
+      <Modal open={dialog?.kind === "categories"} title="Expense Categories" onClose={close}>
+        {/* A new key empties the form once a category has been added. */}
+        <DataForm<CategoryRaw>
+          key={categoryList.length}
+          fields={categoryFields}
+          initial={{ name: "", hindi: "" }}
+          parse={parseExpenseCategory}
+          submitLabel="Add Category"
+          onCancel={close}
+          hideCancel
+          onSubmit={addExpenseCategory}
+        />
+        <div className="mt-5 border-t border-border pt-4">
+          <p className="text-sm font-medium text-muted-foreground">All categories ({categoryList.length})</p>
+          <ul className="mt-2 max-h-[38vh] overflow-y-auto pr-1">
+            {categoryList.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-3 border-b border-border py-1.5 last:border-0">
+                <span className="min-w-0 break-words">{expenseCategoryLabel(c.name, categoryList)}</span>
+                <span className="flex shrink-0 gap-1">
+                  <button onClick={() => setDialog({ kind: "editCategory", category: c })} aria-label={"Edit category " + c.name} className={iconBtn}>
+                    <Pencil className="h-[18px] w-[18px]" />
+                  </button>
+                  <button onClick={() => setDialog({ kind: "removeCategory", category: c })} aria-label={"Remove category " + c.name} className={iconBtnDanger}>
+                    <Trash2 className="h-[18px] w-[18px]" />
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Modal>
+
+      <Modal open={dialog?.kind === "editCategory"} title="Edit Category" onClose={() => setDialog({ kind: "categories" })}>
+        {dialog?.kind === "editCategory" && (
+          <DataForm<CategoryRaw>
+            key={dialog.category.id}
+            fields={categoryFields}
+            initial={{ name: dialog.category.name, hindi: dialog.category.hindi }}
+            parse={parseExpenseCategory}
+            submitLabel="Save Changes"
+            onCancel={() => setDialog({ kind: "categories" })}
+            footerNote={<p className="text-sm text-muted-foreground">A new name also applies to expenses already saved under this category.</p>}
+            onSubmit={async (raw) => {
+              const res = await updateExpenseCategory(dialog.category.id, raw);
+              if (res.ok) setDialog({ kind: "categories" });
+              return res;
+            }}
+          />
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        open={dialog?.kind === "removeCategory"}
+        title="Remove Category"
+        confirmLabel="Remove"
+        message={
+          dialog?.kind === "removeCategory" ? (
+            <>
+              Remove <span className="font-semibold text-foreground">{dialog.category.name}</span> from the list? Expenses already
+              saved under it keep this name.
+            </>
+          ) : null
+        }
+        onConfirm={() => (dialog?.kind === "removeCategory" ? deleteExpenseCategory(dialog.category.id) : Promise.resolve({ ok: true as const }))}
+        onClose={() => setDialog({ kind: "categories" })}
+      />
 
       <ConfirmDialog
         open={dialog?.kind === "delete"}

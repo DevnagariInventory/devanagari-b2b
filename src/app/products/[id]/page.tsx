@@ -159,7 +159,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
       <p className="text-base text-muted-foreground">
         Stock history for this book is in{" "}
         <Link href={`/inventory?tab=history&q=${encodeURIComponent(p.name)}`} className="font-medium text-primary hover:underline">
-          Inventory → Movement history
+          Inventory, under Movement history
         </Link>
         .
       </p>

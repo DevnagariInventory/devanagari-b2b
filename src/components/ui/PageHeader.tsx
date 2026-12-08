@@ -14,7 +14,7 @@ export default function PageHeader({
         <p className="text-sm font-medium uppercase tracking-[0.15em] text-muted-foreground">{eyebrow}</p>
         <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">{title}</h1>
       </div>
-      {children && <div className="flex flex-wrap items-center gap-3">{children}</div>}
+      {children && <div className="flex flex-wrap items-center gap-3 has-[form]:w-full sm:has-[form]:w-auto">{children}</div>}
     </div>
   );
 }

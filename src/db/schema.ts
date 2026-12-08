@@ -149,6 +149,16 @@ export const expenses = pgTable("expenses", {
   createdAt: text("created_at").notNull(),
 });
 
+/** The expense categories, managed from the Expenses page. */
+export const expenseCategories = pgTable("expense_categories", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  hindi: text("hindi").notNull().default(""),
+  sortOrder: integer("sort_order").notNull().default(1000), // the standard ones come first
+  createdBy: text("created_by").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+}, (t) => [uniqueIndex("expense_categories_name_unique").on(sql`lower(${t.name})`)]).enableRLS();
+
 export const royaltyPayments = pgTable("royalty_payments", {
   id: serial("id").primaryKey(),
   authorId: integer("author_id")

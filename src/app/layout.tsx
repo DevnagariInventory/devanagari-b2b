@@ -3,6 +3,7 @@ import { Outfit, Noto_Serif } from "next/font/google";
 import Sidebar from "@/components/layout/Sidebar";
 import Header from "@/components/layout/Header";
 import TableLabels from "@/components/layout/TableLabels";
+import DatePopup from "@/components/ui/DatePopup";
 import { getUser } from "@/lib/auth/current";
 import "./globals.css";
 
@@ -29,6 +30,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {user ? (
           <div className="flex min-h-screen">
             <TableLabels />
+            <DatePopup />
             <Sidebar role={user.role} />
             <div className="flex min-w-0 flex-1 flex-col">
               <Header userName={user.name} role={user.role} />

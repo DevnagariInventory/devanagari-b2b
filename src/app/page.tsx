@@ -55,7 +55,7 @@ export default async function DashboardPage() {
         </Suspense>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_452px]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_452px]">
         <SalesTrend data={salesTrend} />
         <TopSellingBooks books={topSellingBooks} />
       </div>

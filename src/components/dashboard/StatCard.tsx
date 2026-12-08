@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import FitValue from "@/components/ui/FitValue";
 
 const tones = {
   blue: {
@@ -41,9 +42,9 @@ export default function StatCard({ label, value, icon: Icon, tone, hint }: Props
           <Icon className="h-5 w-5" />
         </span>
       </div>
-      <div className="mt-2 flex flex-wrap items-baseline gap-x-3">
-        <span className="text-[32px] font-semibold leading-tight">{value}</span>
-        {hint && <span className="text-sm text-muted-foreground">{hint}</span>}
+      <div className="mt-2">
+        <FitValue value={value} max={32} />
+        {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
       </div>
     </div>
   );
