@@ -90,7 +90,7 @@ export default function RoyaltyLedgerDocument({
   company: Company;
   printedOn: string;
 }) {
-  const { author, books, ledger, dispatches, direct, payments, from, to } = statement;
+  const { author, books, ledger, dispatches, direct, payments, editions, otherInward, channels, giveaways, from, to } = statement;
   const statementId = `STMT-${to.slice(0, 4)}-${String(author.id).padStart(3, "0")}`;
   const hasAdjust = ledger.months.some((m) => m.adjust !== 0);
   const hasOpening = ledger.openingStock !== 0 || ledger.openingBalance !== 0;
@@ -165,7 +165,23 @@ export default function RoyaltyLedgerDocument({
           ])}
         />
 
-        <Text style={s.h} minPresenceAhead={80}>2. मासिक स्टॉक एवं रॉयल्टी सारांश (Monthly Stock & Royalty Summary)</Text>
+        <Text style={s.h} minPresenceAhead={60}>2. संस्करण-वार प्रिंटिंग, प्रारंभ से अब तक (Edition-wise Printing)</Text>
+        <Table
+          cols={[
+            { h: "पुस्तक (Book)", w: 46 }, { h: "संस्करण (Edition)", w: 22 },
+            { h: "छपने भेजी (Printed)", w: 16, right: true }, { h: "प्राप्त (Received)", w: 16, right: true },
+          ]}
+          rows={editions.map((e) => [e.book, e.edition || "-", qty(e.printed), qty(e.received)])}
+          total={[
+            "कुल (Total)", "",
+            qty(editions.reduce((n, e) => n + e.printed, 0)), qty(editions.reduce((n, e) => n + e.received, 0)),
+          ]}
+        />
+        {otherInward ? (
+          <Text style={{ marginTop: 4, color: MUTED }}>बिना प्रिंट ऑर्डर के स्टॉक में जोड़ी गई प्रतियाँ: {qty(otherInward)}</Text>
+        ) : null}
+
+        <Text style={s.h} minPresenceAhead={80}>3. मासिक स्टॉक एवं रॉयल्टी सारांश (Monthly Stock & Royalty Summary)</Text>
         {hasOpening ? (
           <Text style={{ marginBottom: 4, color: MUTED }}>
             प्रारंभिक स्टॉक (Opening stock): {qty(ledger.openingStock)}    पिछला बकाया (Opening balance): {rs(ledger.openingBalance)}
@@ -180,7 +196,20 @@ export default function RoyaltyLedgerDocument({
           ])}
         />
 
-        <Text style={s.h} minPresenceAhead={60}>3. B2B डिस्ट्रीब्यूशन एवं बुकस्टोर वार विवरण (Channel-wise Dispatch Ledger)</Text>
+        <Text style={s.h} minPresenceAhead={60}>4. प्रतियाँ कहाँ गईं (Distribution by Channel)</Text>
+        <Table
+          cols={[
+            { h: "पुस्तक (Book)", w: 28 }, { h: "डिस्ट्री-\nब्यूटर", w: 9, right: true }, { h: "रिटेलर", w: 8, right: true },
+            { h: "कोचिंग", w: 8, right: true }, { h: "अन्य\nदुकान", w: 8, right: true }, { h: "ऑनलाइन", w: 10, right: true },
+            { h: "सीधी\nबिक्री", w: 8, right: true }, { h: "वापसी", w: 9, right: true }, { h: "शुद्ध\nबिक्री", w: 12, right: true },
+          ]}
+          rows={channels.map((c) => [
+            c.book, qty(c.distributor), qty(c.retailer), qty(c.coaching), qty(c.otherShop), qty(c.online),
+            qty(c.directSale), qty(c.returned), qty(c.net),
+          ])}
+        />
+
+        <Text style={s.h} minPresenceAhead={60}>5. B2B डिस्ट्रीब्यूशन एवं बुकस्टोर वार विवरण (Channel-wise Dispatch Ledger)</Text>
         <Table
           cols={[
             { h: "दिनांक", w: 12 }, { h: "बिल / चालान नं.", w: 12 }, { h: "डिस्ट्रीब्यूटर / बुकस्टोर", w: 28 }, { h: "शहर", w: 12 },
@@ -199,7 +228,7 @@ export default function RoyaltyLedgerDocument({
           ]}
         />
 
-        <Text style={s.h} minPresenceAhead={60}>4. रिटेल / ऑनलाइन बिक्री विवरण (Retail & Online Sales)</Text>
+        <Text style={s.h} minPresenceAhead={60}>6. रिटेल / ऑनलाइन बिक्री विवरण (Retail & Online Sales)</Text>
         <Table
           cols={[
             { h: "दिनांक", w: 12 }, { h: "प्रकार (Type)", w: 16 }, { h: "पुस्तक (Book)", w: 28 }, { h: "चैनल / ऑर्डर नं.", w: 24 },
@@ -215,7 +244,14 @@ export default function RoyaltyLedgerDocument({
           ]}
         />
 
-        <Text style={s.h} minPresenceAhead={60}>5. रॉयल्टी भुगतान लेजर (Royalty Payout History)</Text>
+        <Text style={s.h} minPresenceAhead={60}>7. निःशुल्क, नमूना एवं क्षतिग्रस्त प्रतियाँ (Free & Specimen Copies)</Text>
+        <Table
+          cols={[{ h: "दिनांक", w: 16 }, { h: "पुस्तक (Book)", w: 52 }, { h: "प्रकार (Type)", w: 20 }, { h: "प्रतियाँ", w: 12, right: true }]}
+          rows={giveaways.map((g) => [dmy(g.date), g.book, ENTRY_LABEL[g.type], qty(g.quantity)])}
+          total={["कुल (Total)", "", "", qty(giveaways.reduce((n, g) => n + g.quantity, 0))]}
+        />
+
+        <Text style={s.h} minPresenceAhead={60}>8. रॉयल्टी भुगतान लेजर (Royalty Payout History)</Text>
         <Table
           cols={[
             { h: "भुगतान दिनांक", w: 14 }, { h: "वाउचर / UTR नंबर", w: 20 }, { h: "भुगतान का माध्यम", w: 18 },

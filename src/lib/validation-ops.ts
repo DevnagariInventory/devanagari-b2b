@@ -42,10 +42,10 @@ export type RoyaltyPaymentRaw = PaymentRaw;
 export const parseRoyaltyPayment = (raw: RoyaltyPaymentRaw) => parsePayment(raw);
 
 // ---------- Book entries (stock leaving or returning without an invoice) ----------
-export const ENTRY_TYPES = ["online", "retail", "return", "free", "damaged"] as const;
+export const ENTRY_TYPES = ["online", "retail", "return", "free", "specimen", "damaged"] as const;
 export type EntryType = (typeof ENTRY_TYPES)[number];
 export const ENTRY_LABEL: Record<EntryType, string> = {
-  online: "Online sale", retail: "Retail / direct sale", return: "Return", free: "Free copy", damaged: "Damaged",
+  online: "Online sale", retail: "Retail / direct sale", return: "Return", free: "Free copy", specimen: "Specimen copy", damaged: "Damaged",
 };
 
 export interface BookEntryRaw {
@@ -70,7 +70,7 @@ export function parseBookEntry(raw: BookEntryRaw) {
     reference: raw.reference.trim(),
     note: raw.note.trim(),
     // Free and damaged copies have no selling price.
-    price: raw.price.trim() && raw.type !== "free" && raw.type !== "damaged" ? num(raw.price) : null,
+    price: raw.price.trim() && !["free", "specimen", "damaged"].includes(raw.type) ? num(raw.price) : null,
   };
   if (value.price !== null && !(value.price >= 0 && value.price <= 100000)) errors.price = "Enter a price from 0 to 1,00,000";
   if (!(ENTRY_TYPES as readonly string[]).includes(raw.type)) errors.type = "Select a type";
@@ -197,11 +197,11 @@ export function parsePress(raw: PressRaw) {
 // ---------- Print orders ----------
 export interface PrintOrderRaw {
   pressId: string; productId: string; quantity: string; costPerCopy: string;
-  orderDate: string; expectedDate: string; notes: string;
+  orderDate: string; expectedDate: string; edition: string; notes: string;
 }
 export interface PrintOrderInput {
   pressId: number; productId: number; quantity: number; costPerCopy: number;
-  orderDate: string; expectedDate: string; notes: string;
+  orderDate: string; expectedDate: string; edition: string; notes: string;
 }
 
 export function parsePrintOrder(raw: PrintOrderRaw) {
@@ -214,6 +214,7 @@ export function parsePrintOrder(raw: PrintOrderRaw) {
     costPerCopy,
     orderDate: raw.orderDate.trim(),
     expectedDate: raw.expectedDate.trim(),
+    edition: raw.edition.trim(),
     notes: raw.notes.trim(),
   };
   if (!Number.isInteger(value.pressId) || value.pressId <= 0) errors.pressId = "Select a printing press";
@@ -225,6 +226,7 @@ export function parsePrintOrder(raw: PrintOrderRaw) {
     if (!isValidDate(value.expectedDate)) errors.expectedDate = "Enter a valid date";
     else if (!errors.orderDate && value.expectedDate < value.orderDate) errors.expectedDate = "Can't be before the order date";
   }
+  if (value.edition.length > 40) errors.edition = "Keep the edition under 40 characters";
   if (value.notes.length > 300) errors.notes = "Keep the notes under 300 characters";
   return { errors, value };
 }

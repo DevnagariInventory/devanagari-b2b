@@ -5,6 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { audit } from "@/db/audit";
+import { noteBook } from "@/db/author-history";
 import { checkLines, insertInvoiceTx, lineRows } from "@/db/invoice-write";
 import { returnedByProduct } from "@/db/royalty";
 import { moveStock } from "@/db/stock";
@@ -13,6 +14,7 @@ import { computeTotals } from "@/lib/invoice-math";
 import { parseInvoice, pickInvoiceRaw, type ActionResult, type CreateResult } from "@/lib/validation";
 import { FORM_ERROR } from "@/lib/validation";
 import { formatINR } from "@/lib/format";
+import { formatDate } from "@/lib/date";
 
 const refresh = () => revalidatePath("/", "layout");
 
@@ -107,6 +109,27 @@ export async function updateInvoice(id: number, input: unknown): Promise<ActionR
           transport: value.transport, bundles: value.bundles, orderNo: value.orderNo,
         })
         .where(eq(invoices.id, id));
+      // Copies added or taken off show in the stock history. A new price or date changes royalty too, so note those.
+      const average = (rows: { productId: number; quantity: number; unitPrice: number }[], pid: number) => {
+        const mine = rows.filter((r) => r.productId === pid);
+        const copies = mine.reduce((n, r) => n + r.quantity, 0);
+        return copies ? mine.reduce((n, r) => n + r.unitPrice * r.quantity, 0) / copies : null;
+      };
+      const newItems = lineRows(id, value.items);
+      for (const pid of newQty.keys()) {
+        const before = average(oldItems, pid);
+        const after = average(newItems, pid);
+        if (before !== null && after !== null && Math.abs(before - after) >= 0.005) {
+          await noteBook(tx, pid, (b) =>
+            `Price of "${b}" on invoice ${existing.number} changed from ${formatINR(before)} to ${formatINR(after)}`
+          );
+        }
+        if (before !== null && value.date !== existing.date) {
+          await noteBook(tx, pid, (b) =>
+            `Date of invoice ${existing.number} (with "${b}") changed from ${formatDate(existing.date)} to ${formatDate(value.date)}`
+          );
+        }
+      }
       await audit("update", "invoice", id, `Edited invoice ${existing.number} (total ${formatINR(grandTotal)})`, tx);
     });
   } catch (e) {

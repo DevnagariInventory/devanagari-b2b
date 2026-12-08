@@ -41,6 +41,11 @@ export function termLabel(t: RoyaltyTerm): string {
   return t.method === "profit" ? `${t.value}% of profit (cost ₹${t.cost})` : `${t.value}% of MRP`;
 }
 
+/** The rate as the author is told it: the publisher's cost per copy is left out. */
+export function publicTermLabel(t: RoyaltyTerm): string {
+  return t.method === "profit" ? `${t.value}% of profit` : termLabel(t);
+}
+
 /** inward = printed/received, adjust = stock correction (signed), free = free or damaged copies. */
 export type FlowKind = "inward" | "adjust" | "b2b" | "b2bReturn" | "direct" | "directReturn" | "free";
 

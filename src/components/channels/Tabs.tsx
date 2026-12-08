@@ -10,7 +10,13 @@ export default function Tabs({ tabs }: { tabs: { label: string; short: string; c
   const [open, setOpen] = useState(0);
   return (
     <section className="rounded-2xl border border-border bg-card p-3 shadow-sm sm:p-5">
-      <div role="tablist" className="mb-4 flex gap-1 rounded-xl bg-muted p-1 sm:rounded-none sm:border-b sm:border-border sm:bg-transparent sm:p-0">
+      {/* More than three tabs take two rows on a phone. */}
+      <div
+        role="tablist"
+        className={`mb-4 gap-1 rounded-xl bg-muted p-1 sm:flex sm:overflow-x-auto sm:rounded-none sm:border-b sm:border-border sm:bg-transparent sm:p-0 ${
+          tabs.length > 3 ? "grid grid-cols-3" : "flex"
+        }`}
+      >
         {tabs.map((t, i) => (
           <button
             key={t.label}
@@ -19,7 +25,7 @@ export default function Tabs({ tabs }: { tabs: { label: string; short: string; c
             aria-selected={i === open}
             aria-label={t.label}
             onClick={() => setOpen(i)}
-            className={`flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-base font-medium sm:-mb-px sm:flex-none sm:rounded-none sm:border-b-2 sm:px-4 sm:py-2.5 ${
+            className={`flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-base font-medium sm:flex-none sm:rounded-none sm:border-b-2 sm:px-4 sm:py-2.5 ${
               i === open
                 ? "bg-card text-primary shadow-sm sm:border-primary sm:bg-transparent sm:shadow-none"
                 : "text-muted-foreground hover:text-foreground sm:border-transparent"

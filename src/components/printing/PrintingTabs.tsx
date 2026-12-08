@@ -14,7 +14,7 @@ export default function PrintingTabs({ active }: { active: "orders" | "presses" 
           href={t.href}
           role="tab"
           aria-selected={active === t.key}
-          className={`-mb-px border-b-2 px-4 py-3 text-base font-medium ${
+          className={`border-b-2 px-4 py-3 text-base font-medium ${
             active === t.key ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >

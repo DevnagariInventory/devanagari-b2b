@@ -5,12 +5,13 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { audit } from "@/db/audit";
+import { noteAuthor, noteBook } from "@/db/author-history";
 import { listRoyalty } from "@/db/royalty";
 import { moveStock } from "@/db/stock";
 import { authors, bookEntries, invoiceItems, invoices, products, royaltyPayments, royaltyTerms } from "@/db/schema";
-import { today } from "@/lib/date";
+import { formatDate, today } from "@/lib/date";
 import { formatINR } from "@/lib/format";
-import { termLabel } from "@/lib/royalty-math";
+import { publicTermLabel, termLabel } from "@/lib/royalty-math";
 import { FORM_ERROR, pickStrings, type ActionResult } from "@/lib/validation";
 import { ENTRY_LABEL, parseBookEntry, parseRoyaltyPayment, parseRoyaltyTerm } from "@/lib/validation-ops";
 
@@ -32,6 +33,7 @@ export async function payRoyalty(authorId: number, input: unknown): Promise<Acti
 
   await db.transaction(async (tx) => {
     await tx.insert(royaltyPayments).values({ ...value, authorId, createdAt: today() });
+    await noteAuthor(tx, authorId, `Royalty payment of ${formatINR(value.amount)} recorded (${value.mode}, dated ${formatDate(value.date)})`);
     await audit("create", "royalty", authorId, `Paid ${formatINR(value.amount)} royalty to ${author.name} (${value.mode})`, tx);
   });
   refresh();
@@ -46,6 +48,7 @@ export async function deleteRoyaltyPayment(id: number): Promise<ActionResult> {
   const [author] = await db.select().from(authors).where(eq(authors.id, pay.authorId));
   await db.transaction(async (tx) => {
     await tx.delete(royaltyPayments).where(eq(royaltyPayments.id, id));
+    await noteAuthor(tx, pay.authorId, `Royalty payment of ${formatINR(pay.amount)} dated ${formatDate(pay.date)} was removed`);
     await audit("delete", "royalty", pay.authorId, `Removed royalty payment of ${formatINR(pay.amount)} to ${author?.name ?? "author"}`, tx);
   });
   refresh();
@@ -53,7 +56,9 @@ export async function deleteRoyaltyPayment(id: number): Promise<ActionResult> {
 }
 
 const ENTRY_KEYS = ["type", "productId", "quantity", "date", "channel", "invoiceNumber", "reference", "note", "price"] as const;
-const MOVEMENT = { online: "direct_sale", retail: "direct_sale", return: "return", free: "free", damaged: "damaged" } as const;
+const MOVEMENT = {
+  online: "direct_sale", retail: "direct_sale", return: "return", free: "free", specimen: "free", damaged: "damaged",
+} as const;
 
 /** Record an online/retail sale, a return, or free/damaged copies. Stock moves with it. */
 export async function addBookEntry(input: unknown): Promise<ActionResult> {
@@ -165,6 +170,9 @@ export async function setRoyaltyTerm(productId: number, input: unknown): Promise
         target: [royaltyTerms.productId, royaltyTerms.effectiveFrom],
         set: { method: value.method, value: value.value, cost: value.cost, createdBy: user?.name ?? "" },
       });
+    await noteBook(tx, productId, (b) =>
+      `Royalty for "${b}" set to ${publicTermLabel(value)}, for sales from ${formatDate(value.effectiveFrom)}`
+    );
     await audit("update", "royalty", productId, `Royalty for "${book.name}": ${termLabel(value)} from ${value.effectiveFrom}`, tx);
   });
   refresh();
@@ -177,6 +185,9 @@ export async function deleteRoyaltyTerm(id: number): Promise<ActionResult> {
   await db.transaction(async (tx) => {
     const [term] = await tx.delete(royaltyTerms).where(eq(royaltyTerms.id, id)).returning();
     if (term) {
+      await noteBook(tx, term.productId, (b) =>
+        `Royalty terms ${publicTermLabel(term)} (from ${formatDate(term.effectiveFrom)}) removed for "${b}"`
+      );
       await audit("delete", "royalty", term.productId, `Removed royalty terms ${termLabel(term)} from ${term.effectiveFrom}`, tx);
     }
   });

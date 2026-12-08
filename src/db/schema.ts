@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, doublePrecision, integer, pgTable, serial, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, index, integer, pgTable, serial, text, uniqueIndex } from "drizzle-orm/pg-core";
 
 // Dates are stored as ISO "yyyy-mm-dd" text so they sort and compare correctly in SQL.
 
@@ -182,7 +182,7 @@ export const bookEntries = pgTable("book_entries", {
     .notNull()
     .references(() => products.id, { onDelete: "restrict" }),
   invoiceId: integer("invoice_id").references(() => invoices.id, { onDelete: "restrict" }),
-  type: text("type", { enum: ["online", "retail", "return", "free", "damaged"] }).notNull(),
+  type: text("type", { enum: ["online", "retail", "return", "free", "specimen", "damaged"] }).notNull(),
   quantity: integer("quantity").notNull(), // always positive; the type says which way the stock moves
   date: text("date").notNull(),
   channel: text("channel").notNull().default(""), // e.g. Amazon, Flipkart, website
@@ -234,9 +234,21 @@ export const printOrders = pgTable("print_orders", {
   status: text("status", { enum: ["ordered", "printing", "received", "cancelled"] }).notNull().default("ordered"),
   receivedQty: integer("received_qty").notNull().default(0),
   receivedDate: text("received_date").notNull().default(""),
+  edition: text("edition").notNull().default(""), // which edition this run printed
   notes: text("notes").notNull().default(""),
   createdAt: text("created_at").notNull(),
 });
+
+/** Changes an author may read about their own books and royalty. See db/author-history.ts. */
+export const authorHistory = pgTable("author_history", {
+  id: serial("id").primaryKey(),
+  authorId: integer("author_id")
+    .notNull()
+    .references(() => authors.id, { onDelete: "cascade" }),
+  at: text("at").notNull(), // "yyyy-mm-dd hh:mm:ss"
+  summary: text("summary").notNull(),
+  createdBy: text("created_by").notNull().default(""),
+}, (t) => [index("author_history_author_idx").on(t.authorId, t.at)]).enableRLS();
 
 /** Who changed what, and when. `at` is "yyyy-mm-dd hh:mm:ss" local time. */
 export const auditLogs = pgTable("audit_logs", {

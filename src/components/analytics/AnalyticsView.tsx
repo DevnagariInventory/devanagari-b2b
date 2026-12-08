@@ -103,7 +103,7 @@ export default function AnalyticsView({ from: initialFrom, to: initialTo, data }
             role="tab"
             aria-selected={tab === t}
             onClick={() => setTab(t)}
-            className={`-mb-px border-b-2 px-4 py-3 text-base font-medium transition-colors ${
+            className={`border-b-2 px-4 py-3 text-base font-medium transition-colors ${
               tab === t
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"

@@ -10,7 +10,7 @@ import DataForm, { type FieldDef } from "@/components/ui/DataForm";
 import PageHeader, { iconBtn, iconBtnDanger, primaryBtn, searchCls, selectCls } from "@/components/ui/PageHeader";
 import StatCard from "@/components/dashboard/StatCard";
 import {
-  createPrintOrder, deletePrintOrder, receivePrintOrder, setPrintOrderStatus, updatePrintOrder,
+  createPrintOrder, deletePrintOrder, receivePrintOrder, setPrintOrderEdition, setPrintOrderStatus, updatePrintOrder,
 } from "@/app/print-orders/actions";
 import type { PrintOrderRow } from "@/db/printing";
 import { formatDate, today } from "@/lib/date";
@@ -27,6 +27,7 @@ type Dialog =
   | { kind: "add" }
   | { kind: "edit"; row: PrintOrderRow }
   | { kind: "receive"; row: PrintOrderRow }
+  | { kind: "edition"; row: PrintOrderRow }
   | { kind: "cancel"; row: PrintOrderRow }
   | { kind: "delete"; row: PrintOrderRow }
   | null;
@@ -62,6 +63,7 @@ export default function PrintOrdersView({ orders, presses, products }: Props) {
     { key: "costPerCopy", label: "Cost per copy (₹) *", inputMode: "decimal" },
     { key: "orderDate", label: "Order date *", type: "date" },
     { key: "expectedDate", label: "Expected delivery", type: "date" },
+    { key: "edition", label: "Edition", placeholder: "Blank = the book's current edition", full: true, maxLength: 40 },
     { key: "notes", label: "Notes", type: "textarea", rows: 2 },
   ];
 
@@ -82,7 +84,7 @@ export default function PrintOrdersView({ orders, presses, products }: Props) {
 
   const toRaw = (o: PrintOrderRow): PrintOrderRaw => ({
     pressId: String(o.pressId), productId: String(o.productId), quantity: String(o.quantity),
-    costPerCopy: String(o.costPerCopy), orderDate: o.orderDate, expectedDate: o.expectedDate, notes: o.notes,
+    costPerCopy: String(o.costPerCopy), orderDate: o.orderDate, expectedDate: o.expectedDate, edition: o.edition, notes: o.notes,
   });
 
   const small = "rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted";
@@ -137,6 +139,14 @@ export default function PrintOrdersView({ orders, presses, products }: Props) {
                     <td className="px-4 py-3 font-semibold">{o.number}</td>
                     <td className="px-4 py-3">
                       <Link href={`/products/${o.productId}`} className="font-medium hover:text-primary">{o.productName}</Link>
+                      {/* Open orders get the edition through Edit; this also works on received ones. */}
+                      <button
+                        type="button"
+                        onClick={() => setDialog({ kind: "edition", row: o })}
+                        className="block text-sm text-muted-foreground hover:text-primary hover:underline"
+                      >
+                        {o.edition ? `Edition: ${o.edition}` : "Add edition"}
+                      </button>
                       {o.notes && <div className="max-w-[240px] truncate text-sm text-muted-foreground">{o.notes}</div>}
                     </td>
                     <td className="px-4 py-3">{o.pressName}</td>
@@ -208,7 +218,7 @@ export default function PrintOrdersView({ orders, presses, products }: Props) {
       <Modal open={dialog?.kind === "add"} title="New Print Order" onClose={close} wide>
         <DataForm<PrintOrderRaw>
           fields={fields}
-          initial={{ pressId: presses[0] ? String(presses[0].id) : "", productId: "", quantity: "", costPerCopy: "", orderDate: today(), expectedDate: "", notes: "" }}
+          initial={{ pressId: presses[0] ? String(presses[0].id) : "", productId: "", quantity: "", costPerCopy: "", orderDate: today(), expectedDate: "", edition: "", notes: "" }}
           parse={parsePrintOrder}
           submitLabel="Create Order"
           onCancel={close}
@@ -231,6 +241,25 @@ export default function PrintOrdersView({ orders, presses, products }: Props) {
             onCancel={close}
             onSubmit={async (raw) => {
               const res = await updatePrintOrder(dialog.row.id, raw);
+              if (res.ok) close();
+              return res;
+            }}
+          />
+        )}
+      </Modal>
+
+      <Modal open={dialog?.kind === "edition"} title={dialog?.kind === "edition" ? `Edition of ${dialog.row.number}` : ""} onClose={close}>
+        {dialog?.kind === "edition" && (
+          <DataForm<{ edition: string }>
+            key={dialog.row.id}
+            fields={[{ key: "edition", label: "Edition", placeholder: "e.g. 2nd Edition", full: true, maxLength: 40 }]}
+            initial={{ edition: dialog.row.edition }}
+            parse={() => ({ errors: {} })}
+            submitLabel="Save"
+            onCancel={close}
+            footerNote={<p className="text-sm text-muted-foreground">The author sees this in their printing details.</p>}
+            onSubmit={async (raw) => {
+              const res = await setPrintOrderEdition(dialog.row.id, raw);
               if (res.ok) close();
               return res;
             }}

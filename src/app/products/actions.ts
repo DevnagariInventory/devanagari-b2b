@@ -5,9 +5,11 @@ import { and, count, eq, min, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { audit } from "@/db/audit";
+import { noteAuthor } from "@/db/author-history";
 import { moveStock } from "@/db/stock";
 import { authors, bookEntries, categories, invoiceItems, printOrders, productImages, products } from "@/db/schema";
 import { today } from "@/lib/date";
+import { formatINR } from "@/lib/format";
 import { deleteImage } from "@/lib/imagekit";
 import {
   FORM_ERROR, parseProduct, pickStrings,
@@ -49,6 +51,7 @@ export async function createProduct(input: unknown): Promise<CreateResult> {
     // Stock starts at zero; the opening quantity goes through moveStock so it shows in the history.
     const [created] = await tx.insert(products).values({ ...value, stock: 0, createdAt: today() }).returning();
     if (value.stock > 0) await moveStock(tx, created.id, value.stock, "adjustment", "Opening stock");
+    await noteAuthor(tx, created.authorId, `"${created.name}" was added under your name`);
     await audit("create", "product", created.id, `Added book "${created.name}" (SKU ${created.sku})`, tx);
     return created;
   });
@@ -72,6 +75,18 @@ export async function updateProduct(id: number, input: unknown): Promise<ActionR
       await tx.update(products).set(rest).where(eq(products.id, id));
       // A changed stock figure is recorded as an adjustment so the history stays complete.
       if (stock !== existing.stock) await moveStock(tx, id, stock - existing.stock, "adjustment", "Changed in product editor");
+      if (value.authorId !== existing.authorId) {
+        await noteAuthor(tx, existing.authorId, `"${existing.name}" is no longer listed under your name`);
+        await noteAuthor(tx, value.authorId, `"${value.name}" was added under your name`);
+      } else {
+        const changes = [
+          value.name !== existing.name && `name was "${existing.name}"`,
+          value.mrp !== existing.mrp && `MRP ${formatINR(existing.mrp)} to ${formatINR(value.mrp)}`,
+          value.price !== existing.price && `selling price ${formatINR(existing.price)} to ${formatINR(value.price)}`,
+          value.edition !== existing.edition && `edition "${existing.edition || "not set"}" to "${value.edition || "not set"}"`,
+        ].filter(Boolean);
+        if (changes.length) await noteAuthor(tx, value.authorId, `"${value.name}" changed: ${changes.join(", ")}`);
+      }
       await audit("update", "product", id, `Updated book "${value.name}"`, tx);
     });
   } catch (e) {
@@ -118,6 +133,7 @@ export async function deleteProduct(id: number): Promise<ActionResult> {
   const files = await db.select().from(productImages).where(eq(productImages.productId, id));
   await db.transaction(async (tx) => {
     await tx.delete(products).where(eq(products.id, id)); // photos and stock history go with it
+    await noteAuthor(tx, product.authorId, `"${product.name}" was removed from the catalogue`);
     await audit("delete", "product", id, `Deleted book "${product.name}" (SKU ${product.sku})`, tx);
   });
   // The book is gone; clean up its photos in ImageKit. A failure here must not undo the delete.

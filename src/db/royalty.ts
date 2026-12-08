@@ -5,7 +5,7 @@ import {
   stockMovements,
 } from "./schema";
 import {
-  buildLedger, royaltyPerCopy, soldQty, termLabel, termOn, type Flow, type FlowKind,
+  buildLedger, publicTermLabel, royaltyPerCopy, soldQty, termLabel, termOn, type Flow, type FlowKind,
 } from "../lib/royalty-math";
 import { today } from "../lib/date";
 
@@ -25,6 +25,7 @@ async function loadSales(productIds: number[]) {
         number: invoices.number,
         customer: customers.name,
         city: customers.city,
+        segment: customers.type,
       })
       .from(invoiceItems)
       .innerJoin(invoices, eq(invoices.id, invoiceItems.invoiceId))
@@ -254,13 +255,19 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
     .orderBy(asc(products.name));
   const ids = bookRows.map((b) => b.id);
 
-  const [sales, printed, movements, payments] = await Promise.all([
+  const [sales, runs, movements, payments] = await Promise.all([
     loadSales(ids),
+    // Every print run, with its edition. Press and cost are the publisher's business and are not read.
     ids.length
       ? db
-          .select({ productId: printOrders.productId, qty: printOrders.receivedQty, date: printOrders.receivedDate })
+          .select({
+            productId: printOrders.productId, number: printOrders.number, edition: printOrders.edition,
+            orderDate: printOrders.orderDate, quantity: printOrders.quantity, status: printOrders.status,
+            qty: printOrders.receivedQty, date: printOrders.receivedDate,
+          })
           .from(printOrders)
-          .where(and(inArray(printOrders.productId, ids), eq(printOrders.status, "received")))
+          .where(inArray(printOrders.productId, ids))
+          .orderBy(asc(printOrders.orderDate), asc(printOrders.id))
       : [],
     // Only hand-made stock changes: sales, print receipts and entries are read from their own records above.
     ids.length
@@ -284,7 +291,9 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
   });
   const flows: Flow[] = [
     ...salesFlows(sales, rate),
-    ...printed.map((p) => ({ productId: p.productId, date: p.date, kind: "inward" as const, qty: p.qty })),
+    ...runs
+      .filter((p) => p.status === "received")
+      .map((p) => ({ productId: p.productId, date: p.date, kind: "inward" as const, qty: p.qty })),
     ...movements.map((m) => ({
       productId: m.productId,
       date: m.date,
@@ -344,13 +353,65 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
       };
     });
 
-  // Net copies of each book sold in the period.
-  const soldByBook = new Map(
-    ids.map((id) => [id, flows.filter((f) => f.productId === id && inRange(f.date)).reduce((n, f) => n + soldQty(f), 0)])
-  );
+  // Net copies of each book sold in the period, and the royalty they earned.
+  const soldByBook = new Map<number, number>();
+  const earnedByBook = new Map<number, number>();
+  for (const f of flows) {
+    const copies = soldQty(f);
+    if (!copies || !inRange(f.date)) continue;
+    soldByBook.set(f.productId, (soldByBook.get(f.productId) ?? 0) + copies);
+    earnedByBook.set(f.productId, round2((earnedByBook.get(f.productId) ?? 0) + copies * f.royalty!));
+  }
+
+  // Where the copies of each book went in the period.
+  const channels = books.map((b) => {
+    const invoiced = sales.sold.filter((s) => s.productId === b.id && inRange(s.date));
+    const entered = sales.entries.filter((e) => e.productId === b.id && inRange(e.date));
+    const to = (segment: string) => invoiced.filter((s) => s.segment === segment).reduce((n, s) => n + s.quantity, 0);
+    const of = (type: string) => entered.filter((e) => e.type === type).reduce((n, e) => n + e.quantity, 0);
+    const row = {
+      id: b.id, book: b.name,
+      distributor: to("distributor"), retailer: to("retailer"), coaching: to("coaching"), otherShop: to(""),
+      online: of("online"), directSale: of("retail"), returned: of("return"),
+    };
+    const sent = row.distributor + row.retailer + row.coaching + row.otherShop + row.online + row.directSale;
+    return { ...row, sent, net: sent - row.returned };
+  });
+
+  const giveaways = sales.entries
+    .filter((e) => inRange(e.date) && (e.type === "free" || e.type === "specimen" || e.type === "damaged"))
+    .map((e) => ({ date: e.date, book: title.get(e.productId)!, type: e.type, quantity: e.quantity }));
+
+  // Printing, from the first run to today (not limited to the period).
+  const printRuns = runs.map((p) => ({
+    number: p.number, book: title.get(p.productId)!, edition: p.edition, orderDate: p.orderDate,
+    quantity: p.quantity, status: p.status,
+    received: p.status === "received" ? p.qty : 0, receivedDate: p.status === "received" ? p.date : "",
+  }));
+  const byEdition = new Map<string, { book: string; edition: string; printed: number; received: number }>();
+  for (const r of printRuns) {
+    if (r.status === "cancelled") continue;
+    const key = `${r.book}|${r.edition}`;
+    const row = byEdition.get(key) ?? { book: r.book, edition: r.edition, printed: 0, received: 0 };
+    row.printed += r.quantity;
+    row.received += r.received;
+    byEdition.set(key, row);
+  }
+  const editions = [...byEdition.values()].sort((a, b) => a.book.localeCompare(b.book) || a.edition.localeCompare(b.edition));
+  // Stock that came in without a print order, so the totals can be reconciled.
+  const otherInward = movements
+    .filter((m) => m.type === "purchase" || m.note === "Opening stock")
+    .reduce((n, m) => n + m.quantity, 0);
+
+  const termChanges = sales.terms
+    .map((t) => ({ book: title.get(t.productId)!, from: t.effectiveFrom, label: publicTermLabel(t) }))
+    .sort((a, b) => b.from.localeCompare(a.from) || a.book.localeCompare(b.book));
+
+  const firstDate = [...flows.map((f) => f.date), ...payments.map((p) => p.date)].sort()[0] ?? null;
 
   return {
-    author, books, from, to, ledger, dispatches, direct, soldByBook, payments: payments.filter((p) => inRange(p.date)),
+    author, books, from, to, ledger, dispatches, direct, soldByBook, earnedByBook, channels, giveaways, printRuns, editions,
+    otherInward, termChanges, firstDate, payments: payments.filter((p) => inRange(p.date)),
   };
 }
 

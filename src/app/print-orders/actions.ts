@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { audit } from "@/db/audit";
+import { noteBook } from "@/db/author-history";
 import { nextPrintOrderNumber } from "@/db/printing";
 import { lockNumbering, moveStock } from "@/db/stock";
 import { expenses, printOrders, printingPresses, products } from "@/db/schema";
@@ -13,7 +14,7 @@ import { formatINR } from "@/lib/format";
 import { FORM_ERROR, pickStrings, type ActionResult, type FieldErrors } from "@/lib/validation";
 import { parsePrintOrder, parseReceive, type PrintOrderInput } from "@/lib/validation-ops";
 
-const KEYS = ["pressId", "productId", "quantity", "costPerCopy", "orderDate", "expectedDate", "notes"] as const;
+const KEYS = ["pressId", "productId", "quantity", "costPerCopy", "orderDate", "expectedDate", "edition", "notes"] as const;
 const refresh = () => revalidatePath("/", "layout");
 const gone: ActionResult = { ok: false, errors: { [FORM_ERROR]: "This print order no longer exists." } };
 
@@ -38,7 +39,13 @@ export async function createPrintOrder(input: unknown): Promise<ActionResult> {
   await db.transaction(async (tx) => {
     await lockNumbering(tx, "print_order");
     const number = await nextPrintOrderNumber(tx);
-    const [row] = await tx.insert(printOrders).values({ ...value, number, createdAt: today() }).returning();
+    // Left blank, the edition is the one the book is on now.
+    const [book] = await tx.select({ edition: products.edition }).from(products).where(eq(products.id, value.productId));
+    const edition = value.edition || (book?.edition ?? "");
+    const [row] = await tx.insert(printOrders).values({ ...value, edition, number, createdAt: today() }).returning();
+    await noteBook(tx, value.productId, (b) =>
+      `Print order ${number}: ${value.quantity} copies of "${b}"${edition ? ` (${edition})` : ""} sent to print`
+    );
     await audit("create", "print order", row.id, `Created print order ${number}: ${value.quantity} copies at ${formatINR(value.costPerCopy)}`, tx);
   });
   refresh();
@@ -59,6 +66,18 @@ export async function updatePrintOrder(id: number, input: unknown): Promise<Acti
   }
   await db.transaction(async (tx) => {
     await tx.update(printOrders).set(value).where(eq(printOrders.id, id));
+    if (value.productId !== order.productId) {
+      await noteBook(tx, order.productId, (b) => `Print order ${order.number} is no longer for "${b}"`);
+      await noteBook(tx, value.productId, (b) => `Print order ${order.number}: ${value.quantity} copies of "${b}" sent to print`);
+    } else {
+      const changes = [
+        value.quantity !== order.quantity && `copies ${order.quantity} to ${value.quantity}`,
+        value.edition !== order.edition && `edition "${order.edition || "not set"}" to "${value.edition || "not set"}"`,
+      ].filter(Boolean);
+      if (changes.length) {
+        await noteBook(tx, order.productId, (b) => `Print order ${order.number} for "${b}" changed: ${changes.join(", ")}`);
+      }
+    }
     await audit("update", "print order", id, `Updated print order ${order.number}`, tx);
   });
   refresh();
@@ -76,6 +95,9 @@ export async function setPrintOrderStatus(id: number, status: "printing" | "canc
 
   await db.transaction(async (tx) => {
     await tx.update(printOrders).set({ status }).where(eq(printOrders.id, id));
+    await noteBook(tx, order.productId, (b) =>
+      `Print order ${order.number} for "${b}" ${status === "printing" ? "went into printing" : "was cancelled"}`
+    );
     await audit("update", "print order", id, `Print order ${order.number} marked ${status}`, tx);
   });
   refresh();
@@ -122,6 +144,27 @@ export async function receivePrintOrder(id: number, input: unknown): Promise<Act
   return result;
 }
 
+/** The edition can be filled in on any order, including ones already received. */
+export async function setPrintOrderEdition(id: number, input: unknown): Promise<ActionResult> {
+  const no = await denied("admin");
+  if (no) return no;
+  const edition = pickStrings(input, ["edition"] as const).edition.trim();
+  if (edition.length > 40) return { ok: false, errors: { edition: "Keep the edition under 40 characters" } };
+  const [order] = await db.select().from(printOrders).where(eq(printOrders.id, id));
+  if (!order) return gone;
+  if (edition === order.edition) return { ok: true };
+
+  await db.transaction(async (tx) => {
+    await tx.update(printOrders).set({ edition }).where(eq(printOrders.id, id));
+    await noteBook(tx, order.productId, (b) =>
+      `Edition of print order ${order.number} for "${b}" recorded as "${edition || "not set"}"`
+    );
+    await audit("update", "print order", id, `Set edition of ${order.number} to "${edition}"`, tx);
+  });
+  refresh();
+  return { ok: true };
+}
+
 export async function deletePrintOrder(id: number): Promise<ActionResult> {
   const no = await denied("admin");
   if (no) return no;
@@ -132,6 +175,7 @@ export async function deletePrintOrder(id: number): Promise<ActionResult> {
   }
   await db.transaction(async (tx) => {
     await tx.delete(printOrders).where(eq(printOrders.id, id));
+    await noteBook(tx, order.productId, (b) => `Print order ${order.number} (${order.quantity} copies of "${b}") was deleted`);
     await audit("delete", "print order", id, `Deleted print order ${order.number}`, tx);
   });
   refresh();

@@ -38,6 +38,7 @@ export async function listPrintOrders() {
       status: printOrders.status,
       receivedQty: printOrders.receivedQty,
       receivedDate: printOrders.receivedDate,
+      edition: printOrders.edition,
       notes: printOrders.notes,
     })
     .from(printOrders)

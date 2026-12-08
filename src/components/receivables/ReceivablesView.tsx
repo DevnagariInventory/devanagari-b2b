@@ -69,7 +69,7 @@ export default function ReceivablesView({ ageing, outstanding }: Props) {
               role="tab"
               aria-selected={tab === k}
               onClick={() => setTab(k)}
-              className={`-mb-px border-b-2 px-4 py-3 text-base font-medium ${
+              className={`border-b-2 px-4 py-3 text-base font-medium ${
                 tab === k ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
