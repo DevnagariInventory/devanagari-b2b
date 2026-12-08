@@ -7,9 +7,10 @@ import { Moon, Search, Sun } from "lucide-react";
 import { formatLongDate } from "@/lib/format";
 import UserMenu from "./UserMenu";
 import MobileNav from "./MobileNav";
+import type { Role } from "@/lib/auth/access";
 import type { SearchHit } from "@/app/api/search/route";
 
-export default function Header({ userName, role }: { userName: string; role: "admin" | "staff" }) {
+export default function Header({ userName, role }: { userName: string; role: Role }) {
   const router = useRouter();
   const [dark, setDark] = useState(false);
   const [today, setToday] = useState("");
@@ -91,6 +92,10 @@ export default function Header({ userName, role }: { userName: string; role: "ad
   return (
     <header className="sticky top-0 z-10 flex h-[68px] items-center justify-between gap-3 border-b border-border bg-card/90 px-4 backdrop-blur sm:gap-4 sm:px-6 lg:px-8">
       <MobileNav role={role} />
+      {/* Search covers books, customers and bills, which authors may not see. */}
+      {role === "author" ? (
+        <div className="flex-1" />
+      ) : (
       <div ref={box} className="relative min-w-0 flex-1 sm:max-w-[576px]">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
         <input
@@ -143,6 +148,7 @@ export default function Header({ userName, role }: { userName: string; role: "ad
           </div>
         )}
       </div>
+      )}
       <div className="flex shrink-0 items-center gap-2 sm:gap-5">
         <button
           onClick={toggleTheme}

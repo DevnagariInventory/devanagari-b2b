@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { canOpen } from "@/lib/auth/access";
+import { canOpen, homeFor } from "@/lib/auth/access";
 import { SESSION_COOKIE, readToken } from "@/lib/auth/token";
 
 // Runs before every page, API call and server action: nobody gets past without a valid signed session cookie.
@@ -21,7 +21,7 @@ export function proxy(req: NextRequest) {
   if (!canOpen(session.role, pathname)) {
     return pathname.startsWith("/api/") || req.method !== "GET"
       ? new Response("Forbidden", { status: 403 })
-      : NextResponse.redirect(new URL("/", req.url));
+      : NextResponse.redirect(new URL(homeFor(session.role), req.url));
   }
   return NextResponse.next();
 }

@@ -90,8 +90,22 @@
     gap: 0.5rem;
     white-space: nowrap;
     cursor: pointer;
+    overflow: hidden;
+    position: relative;
+  }
+  /* The arrow sits on top of the right edge, so a long choice is cut off before it instead of pushing it outside. */
+  select:not([multiple]) {
+    padding-right: 2.25rem;
   }
   select::picker-icon {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 0.75rem;
+    background: inherit;
     color: hsl(var(--muted-foreground));
     font-size: 0.7em;
     transition: rotate 0.15s;

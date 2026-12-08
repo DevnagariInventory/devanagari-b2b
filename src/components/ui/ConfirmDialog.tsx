@@ -9,12 +9,18 @@ interface Props {
   title: string;
   message: React.ReactNode;
   confirmLabel?: string;
+  /** Button text while it runs. */
+  pendingLabel?: string;
+  /** "primary" for actions that take nothing away. */
+  tone?: "danger" | "primary";
   /** Runs the delete. On `ok` the dialog closes; otherwise the error is shown in the dialog. */
   onConfirm: () => Promise<ActionResult>;
   onClose: () => void;
 }
 
-export default function ConfirmDialog({ open, title, message, confirmLabel = "Delete", onConfirm, onClose }: Props) {
+export default function ConfirmDialog({
+  open, title, message, confirmLabel = "Delete", pendingLabel = "Deleting...", tone = "danger", onConfirm, onClose,
+}: Props) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -42,9 +48,11 @@ export default function ConfirmDialog({ open, title, message, confirmLabel = "De
         <button
           onClick={confirm}
           disabled={pending}
-          className="h-11 rounded-lg bg-red-600 px-5 text-base font-medium text-white hover:bg-red-700 disabled:opacity-60"
+          className={`h-11 rounded-lg px-5 text-base font-medium disabled:opacity-60 ${
+            tone === "danger" ? "bg-red-600 text-white hover:bg-red-700" : "bg-primary text-primary-foreground hover:opacity-90"
+          }`}
         >
-          {pending ? "Deleting..." : confirmLabel}
+          {pending ? pendingLabel : confirmLabel}
         </button>
       </div>
     </Modal>

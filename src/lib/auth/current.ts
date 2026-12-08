@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users, type User } from "@/db/schema";
 import { FORM_ERROR } from "@/lib/validation";
-import type { Role } from "./access";
+import { AUTHOR_HOME, type Role } from "./access";
 import { SESSION_COOKIE, passwordFingerprint, readToken } from "./token";
 
 /** The fingerprint ties a session to the password AND role it was issued for; change either and old sessions stop working. */
@@ -20,10 +20,19 @@ export const getUser = cache(async (): Promise<User | null> => {
   return u;
 });
 
-/** For pages: send signed-out people to the login screen. */
+/** For the publisher's own pages (admin and staff). Signed-out people go to login, authors to their own page. */
 export async function requireUser(): Promise<User> {
   const u = await getUser();
   if (!u) redirect("/login");
+  if (u.role === "author") redirect(AUTHOR_HOME);
+  return u;
+}
+
+/** For the author's own page. */
+export async function requireAuthor(): Promise<User> {
+  const u = await getUser();
+  if (!u) redirect("/login");
+  if (u.role !== "author") redirect("/");
   return u;
 }
 
@@ -38,9 +47,10 @@ export async function requireAdmin(): Promise<User> {
  * For server actions and API routes: null if the caller may proceed, otherwise an error result to return.
  * Every action calls this first, because actions can be invoked directly, not only through our pages.
  */
-export async function denied(min: Role = "staff"): Promise<{ ok: false; errors: Record<string, string> } | null> {
+export async function denied(min: Exclude<Role, "author"> = "staff"): Promise<{ ok: false; errors: Record<string, string> } | null> {
   const u = await getUser();
   if (!u) return { ok: false, errors: { [FORM_ERROR]: "Your session has ended. Please sign in again." } };
+  if (u.role === "author") return { ok: false, errors: { [FORM_ERROR]: "You do not have access to this." } };
   if (min === "admin" && u.role !== "admin") return { ok: false, errors: { [FORM_ERROR]: "Only an admin can do this." } };
   return null;
 }

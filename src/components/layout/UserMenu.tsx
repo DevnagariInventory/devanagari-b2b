@@ -7,6 +7,7 @@ import DataForm, { type FieldDef } from "@/components/ui/DataForm";
 import { logout } from "@/app/login/actions";
 import { changeOwnPassword } from "@/app/users/actions";
 import { parseChangePassword, type ChangePasswordRaw } from "@/lib/validation-users";
+import type { Role } from "@/lib/auth/access";
 
 const fields: FieldDef<keyof ChangePasswordRaw>[] = [
   { key: "current", label: "Current password *", type: "password", full: true },
@@ -14,7 +15,7 @@ const fields: FieldDef<keyof ChangePasswordRaw>[] = [
   { key: "confirm", label: "Repeat new password *", type: "password", full: true },
 ];
 
-export default function UserMenu({ name, role }: { name: string; role: "admin" | "staff" }) {
+export default function UserMenu({ name, role }: { name: string; role: Role }) {
   const [open, setOpen] = useState(false);
   const [changing, setChanging] = useState(false);
   const box = useRef<HTMLDivElement>(null);

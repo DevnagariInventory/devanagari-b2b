@@ -30,6 +30,8 @@ random password. Roles:
 - **Admin**: everything.
 - **Staff**: billing, quotations, payments, customers, books, authors, categories and stock. Staff
   cannot delete records or open Analytics, Royalty, Expenses, Printing, Reports, Audit Logs, Settings or Users.
+- **Author**: an outside writer. Pick the author while adding the user. They see only **My Royalty** (their own books,
+  sales, royalty, payments and statement PDF) and nothing else.
 
 Five wrong passwords lock an account for 15 minutes. Changing a password, role or switching someone off signs them
 out everywhere at once. If you deploy the app, set `AUTH_SECRET` (and the other variables) in your host's environment settings.
@@ -53,7 +55,7 @@ out everywhere at once. If you deploy the app, set `AUTH_SECRET` (and the other 
 | Expenses       | Categorised expenses with filters                                                                    |
 | Printing       | One page, two tabs: print orders (order, start printing, receive: adds to stock and books the cost as an expense) and the presses you use |
 | Reports        | Sales register, GST summary, best sellers, outstanding, expenses, royalty; CSV export |
-| Users          | Add people, set Admin or Staff, switch off, reset passwords (admin only)                             |
+| Users          | Add people, set Admin, Staff or Author, switch off, reset passwords (admin only)                             |
 | Audit Logs     | Who changed what and when, with filters                                                              |
 | Settings       | Business profile printed on invoices, invoice number prefix, data backup download                |
 
@@ -78,6 +80,7 @@ On a database that already holds real data, apply the SQL files instead (each ru
     npm run db:migrate -- scripts/migrations/004_royalty_methods.sql  # required before running this version
     npm run db:migrate -- scripts/migrations/005_expense_categories.sql # required before running this version
     npm run db:migrate -- scripts/migrations/006_standard_expense_categories.sql # run once, after 005
+    npm run db:migrate -- scripts/migrations/007_author_logins.sql    # required before running this version
 
 Backups: Supabase keeps its own backups. Settings > Download backup also gives you a JSON file of all records.
 Book photos live in ImageKit (folder `devanagari-prakashan/products`) and are not part of that file.

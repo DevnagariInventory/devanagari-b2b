@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import type { Role } from "./access";
 
 // A session is a signed cookie: base64url(payload) + "." + HMAC. No server-side session store is needed,
 // but every request still re-checks the user in the database (see current.ts), so deactivating someone takes effect at once.
@@ -8,7 +9,7 @@ export const SESSION_SECONDS = 60 * 60 * 24 * 7;
 
 export interface Session {
   uid: number;
-  role: "admin" | "staff";
+  role: Role;
   exp: number; // unix seconds
   v: string; // fingerprint of the password: changing the password signs everyone out
 }
@@ -38,7 +39,7 @@ export function readToken(token: string | undefined): Session | null {
   if (good.length !== given.length || !timingSafeEqual(good, given)) return null;
   try {
     const s = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as Session;
-    if (typeof s.uid !== "number" || (s.role !== "admin" && s.role !== "staff") || s.exp < Date.now() / 1000) return null;
+    if (typeof s.uid !== "number" || !["admin", "staff", "author"].includes(s.role) || s.exp < Date.now() / 1000) return null;
     return s;
   } catch {
     return null;

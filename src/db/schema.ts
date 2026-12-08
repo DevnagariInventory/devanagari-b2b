@@ -264,14 +264,16 @@ export const company = pgTable("company", {
 });
 
 // ---------- Users ----------
-/** People who can log in. admin = everything; staff = day-to-day billing and stock, no money-management or deleting. */
+/** People who can log in. admin = everything; staff = day-to-day billing and stock, no money-management or deleting;
+ *  author = an outside writer who sees only their own royalty. */
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   username: text("username").notNull().unique(), // stored lower-case
   email: text("email").notNull().default(""), // stored lower-case; may be empty; can be used to sign in
   passwordHash: text("password_hash").notNull(),
-  role: text("role", { enum: ["admin", "staff"] }).notNull().default("staff"),
+  role: text("role", { enum: ["admin", "staff", "author"] }).notNull().default("staff"),
+  authorId: integer("author_id").references(() => authors.id, { onDelete: "set null" }), // set for author logins only
   active: boolean("active").notNull().default(true),
   failedAttempts: integer("failed_attempts").notNull().default(0),
   lockedUntil: text("locked_until").notNull().default(""), // "yyyy-mm-dd hh:mm:ss" local, or empty

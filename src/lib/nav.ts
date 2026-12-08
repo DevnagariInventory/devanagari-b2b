@@ -3,7 +3,7 @@ import {
   LineChart, ShieldCheck, Settings, FileSignature, Hourglass, UserCog, ShoppingCart, Library, Factory, Landmark, Lock, Globe,
   type LucideIcon,
 } from "lucide-react";
-import { canOpen, type Role } from "@/lib/auth/access";
+import { AUTHOR_HOME, canOpen, type Role } from "@/lib/auth/access";
 
 export interface NavLink {
   label: string;
@@ -75,6 +75,7 @@ export const navEntries: NavEntry[] = [
 
 /** The menu this role may see: pages they can't open are dropped, and so are groups left empty. */
 export function navFor(role: Role): NavEntry[] {
+  if (role === "author") return [{ label: "My Royalty", path: AUTHOR_HOME, icon: Coins }];
   const out: NavEntry[] = [];
   for (const e of navEntries) {
     if (isGroup(e)) {

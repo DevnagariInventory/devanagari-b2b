@@ -344,7 +344,14 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
       };
     });
 
-  return { author, books, from, to, ledger, dispatches, direct, payments: payments.filter((p) => inRange(p.date)) };
+  // Net copies of each book sold in the period.
+  const soldByBook = new Map(
+    ids.map((id) => [id, flows.filter((f) => f.productId === id && inRange(f.date)).reduce((n, f) => n + soldQty(f), 0)])
+  );
+
+  return {
+    author, books, from, to, ledger, dispatches, direct, soldByBook, payments: payments.filter((p) => inRange(p.date)),
+  };
 }
 
 export type AuthorStatement = NonNullable<Awaited<ReturnType<typeof getAuthorStatement>>>;
