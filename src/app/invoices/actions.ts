@@ -124,6 +124,9 @@ export async function updateInvoice(id: number, input: unknown): Promise<ActionR
             `Price of "${b}" on invoice ${existing.number} changed from ${formatINR(before)} to ${formatINR(after)}`
           );
         }
+        if (before !== null && value.customerId !== existing.customerId) {
+          await noteBook(tx, pid, (b) => `Invoice ${existing.number} (with "${b}") was moved to a different customer`);
+        }
         if (before !== null && value.date !== existing.date) {
           await noteBook(tx, pid, (b) =>
             `Date of invoice ${existing.number} (with "${b}") changed from ${formatDate(existing.date)} to ${formatDate(value.date)}`

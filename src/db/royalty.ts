@@ -302,6 +302,8 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
     })),
   ];
   const ledger = buildLedger({ books, flows, payments, from, to });
+  const { totals: all } = buildLedger({ books, flows, payments, from: "0000-01-01", to: "9999-12-31" });
+  const lifetime = { earned: all.earned, paid: all.paid };
   const inRange = (d: string) => d >= from && d <= to;
   const title = new Map(books.map((b) => [b.id, b.name]));
 
@@ -411,7 +413,7 @@ export async function getAuthorStatement(authorId: number, from: string, to: str
 
   return {
     author, books, from, to, ledger, dispatches, direct, soldByBook, earnedByBook, channels, giveaways, printRuns, editions,
-    otherInward, termChanges, firstDate, payments: payments.filter((p) => inRange(p.date)),
+    otherInward, termChanges, firstDate, lifetime, payments: payments.filter((p) => inRange(p.date)),
   };
 }
 

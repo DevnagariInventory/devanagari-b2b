@@ -87,7 +87,7 @@ export default function PrintOrdersView({ orders, presses, products }: Props) {
     costPerCopy: String(o.costPerCopy), orderDate: o.orderDate, expectedDate: o.expectedDate, edition: o.edition, notes: o.notes,
   });
 
-  const small = "rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted";
+  const small = "whitespace-nowrap rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted";
 
   return (
     <div className="space-y-6">
@@ -122,10 +122,10 @@ export default function PrintOrdersView({ orders, presses, products }: Props) {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="rtable w-full min-w-[1000px] text-left text-base">
+          <table className="rtable w-full min-w-[860px] text-left text-base">
             <thead>
               <tr className="bg-muted text-sm uppercase tracking-wider text-muted-foreground">
-                {["Order", "Book", "Press", "Copies", "Cost", "Dates", "Status"].map((h) => (
+                {["Order", "Book", "Copies", "Status"].map((h) => (
                   <th key={h} className="px-4 py-3 font-medium first:rounded-l-lg">{h}</th>
                 ))}
                 <th className="rounded-r-lg px-4 py-3" aria-label="Actions" />
@@ -136,42 +136,52 @@ export default function PrintOrdersView({ orders, presses, products }: Props) {
                 const live = o.status === "ordered" || o.status === "printing";
                 return (
                   <tr key={o.id} className="border-b border-border last:border-0 align-top hover:bg-muted/50">
-                    <td className="px-4 py-3 font-semibold">{o.number}</td>
-                    <td className="px-4 py-3">
-                      <Link href={`/products/${o.productId}`} className="font-medium hover:text-primary">{o.productName}</Link>
-                      {/* Open orders get the edition through Edit; this also works on received ones. */}
-                      <button
-                        type="button"
-                        onClick={() => setDialog({ kind: "edition", row: o })}
-                        className="block text-sm text-muted-foreground hover:text-primary hover:underline"
-                      >
-                        {o.edition ? `Edition: ${o.edition}` : "Add edition"}
-                      </button>
-                      {o.notes && <div className="max-w-[240px] truncate text-sm text-muted-foreground">{o.notes}</div>}
+                    {/* Each cell has one wrapper, so its lines stay stacked in the phone card layout too. */}
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <div>
+                        <div className="font-semibold">{o.number}</div>
+                        <div className="text-sm text-muted-foreground">{formatDate(o.orderDate)}</div>
+                      </div>
                     </td>
-                    <td className="px-4 py-3">{o.pressName}</td>
                     <td className="px-4 py-3">
-                      {o.status === "received" ? `${o.receivedQty} / ${o.quantity}` : o.quantity}
+                      <div>
+                        <Link href={`/products/${o.productId}`} className="font-medium hover:text-primary">{o.productName}</Link>
+                        <div className="text-sm text-muted-foreground">{o.pressName}</div>
+                        {/* Open orders get the edition through Edit; this also works on received ones. */}
+                        <button
+                          type="button"
+                          onClick={() => setDialog({ kind: "edition", row: o })}
+                          className="block text-sm text-muted-foreground hover:text-primary hover:underline max-sm:ml-auto"
+                        >
+                          {o.edition ? `Edition: ${o.edition}` : "Add edition"}
+                        </button>
+                        {o.notes && <div className="max-w-[240px] truncate text-sm text-muted-foreground">{o.notes}</div>}
+                      </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
-                      <div className="font-semibold">{formatINR((o.status === "received" ? o.receivedQty : o.quantity) * o.costPerCopy)}</div>
-                      <div className="text-sm text-muted-foreground">{formatINR(o.costPerCopy)} / copy</div>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-sm">
-                      <div>Ordered {formatDate(o.orderDate)}</div>
-                      {o.status === "received" && o.receivedDate ? (
-                        <div className="text-muted-foreground">Received {formatDate(o.receivedDate)}</div>
-                      ) : o.expectedDate ? (
-                        <div className={live && o.expectedDate < today() ? "font-medium text-red-600" : "text-muted-foreground"}>
-                          Due {formatDate(o.expectedDate)}
+                      <div>
+                        <div className="font-semibold">
+                          {o.status === "received" ? `${o.receivedQty} of ${o.quantity} received` : `${o.quantity} copies`}
                         </div>
-                      ) : null}
+                        <div className="text-sm text-muted-foreground">
+                          {formatINR((o.status === "received" ? o.receivedQty : o.quantity) * o.costPerCopy)} at {formatINR(o.costPerCopy)}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <div>
+                        <span className={`rounded-full px-3 py-1 text-sm font-medium capitalize ${STATUS_STYLE[o.status]}`}>{o.status}</span>
+                        {o.status === "received" && o.receivedDate ? (
+                          <div className="mt-1.5 text-sm text-muted-foreground">on {formatDate(o.receivedDate)}</div>
+                        ) : live && o.expectedDate ? (
+                          <div className={`mt-1.5 text-sm ${o.expectedDate < today() ? "font-medium text-red-600" : "text-muted-foreground"}`}>
+                            Due {formatDate(o.expectedDate)}
+                          </div>
+                        ) : null}
+                      </div>
                     </td>
                     <td className="px-4 py-3">
-                      <span className={`rounded-full px-3 py-1 text-sm font-medium capitalize ${STATUS_STYLE[o.status]}`}>{o.status}</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 sm:flex-nowrap">
                         {o.status === "ordered" && (
                           <button onClick={async () => { await setPrintOrderStatus(o.id, "printing"); }} className={small}>
                             Start printing
@@ -193,7 +203,7 @@ export default function PrintOrdersView({ orders, presses, products }: Props) {
                             <XCircle className="h-[18px] w-[18px]" />
                           </button>
                         )}
-                        {(o.status === "ordered" || o.status === "cancelled") && (
+                        {o.status !== "printing" && (
                           <button onClick={() => setDialog({ kind: "delete", row: o })} aria-label={"Delete " + o.number} className={iconBtnDanger}>
                             <Trash2 className="h-[18px] w-[18px]" />
                           </button>
@@ -205,7 +215,7 @@ export default function PrintOrdersView({ orders, presses, products }: Props) {
               })}
               {shown.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={5} className="px-4 py-12 text-center text-muted-foreground">
                     {orders.length === 0 ? "No print orders yet. Create one when you send a book to print." : "No orders match your filters."}
                   </td>
                 </tr>
@@ -302,7 +312,14 @@ export default function PrintOrdersView({ orders, presses, products }: Props) {
       <ConfirmDialog
         open={dialog?.kind === "delete"}
         title="Delete Print Order"
-        message={dialog?.kind === "delete" ? <>Delete <span className="font-semibold text-foreground">{dialog.row.number}</span>? This cannot be undone.</> : null}
+        message={dialog?.kind === "delete" ? (
+          <>
+            Delete <span className="font-semibold text-foreground">{dialog.row.number}</span>?{" "}
+            {dialog.row.status === "received" &&
+              `${dialog.row.receivedQty} copies will be taken out of stock and its printing expense of ${formatINR(dialog.row.receivedQty * dialog.row.costPerCopy)} removed. `}
+            This cannot be undone.
+          </>
+        ) : null}
         onConfirm={() => (dialog?.kind === "delete" ? deletePrintOrder(dialog.row.id) : Promise.resolve({ ok: true as const }))}
         onClose={close}
       />

@@ -4,7 +4,7 @@ export const MOVEMENT_LABEL: Record<string, string> = {
   sale_void: "Invoice deleted",
   purchase: "Stock added",
   adjustment: "Adjustment",
-  print_receipt: "Printed copies received",
+  print_receipt: "Printed copies",
   return: "Return",
   direct_sale: "Online / retail sale",
   free: "Free copy",

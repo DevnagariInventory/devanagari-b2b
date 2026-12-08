@@ -9,7 +9,7 @@ import { noteBook } from "@/db/author-history";
 import { nextPrintOrderNumber } from "@/db/printing";
 import { lockNumbering, moveStock } from "@/db/stock";
 import { expenses, printOrders, printingPresses, products } from "@/db/schema";
-import { today } from "@/lib/date";
+import { formatDate, today } from "@/lib/date";
 import { formatINR } from "@/lib/format";
 import { FORM_ERROR, pickStrings, type ActionResult, type FieldErrors } from "@/lib/validation";
 import { parsePrintOrder, parseReceive, type PrintOrderInput } from "@/lib/validation-ops";
@@ -72,6 +72,7 @@ export async function updatePrintOrder(id: number, input: unknown): Promise<Acti
     } else {
       const changes = [
         value.quantity !== order.quantity && `copies ${order.quantity} to ${value.quantity}`,
+        value.orderDate !== order.orderDate && `order date ${formatDate(order.orderDate)} to ${formatDate(value.orderDate)}`,
         value.edition !== order.edition && `edition "${order.edition || "not set"}" to "${value.edition || "not set"}"`,
       ].filter(Boolean);
       if (changes.length) {
@@ -165,19 +166,38 @@ export async function setPrintOrderEdition(id: number, input: unknown): Promise<
   return { ok: true };
 }
 
+/** Deleting a received order also takes its copies back out of stock and removes its printing expense. */
 export async function deletePrintOrder(id: number): Promise<ActionResult> {
   const no = await denied("admin");
   if (no) return no;
-  const [order] = await db.select().from(printOrders).where(eq(printOrders.id, id));
-  if (!order) return { ok: true };
-  if (order.status === "received" || order.status === "printing") {
-    return { ok: false, errors: { [FORM_ERROR]: `A ${order.status} order can't be deleted. Cancel it first if it won't be received.` } };
-  }
-  await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx): Promise<ActionResult> => {
+    const [order] = await tx.select().from(printOrders).where(eq(printOrders.id, id)).for("update");
+    if (!order) return { ok: true };
+    if (order.status === "printing") {
+      return { ok: false, errors: { [FORM_ERROR]: "A printing order can't be deleted. Cancel it first." } };
+    }
+    const received = order.status === "received";
+    if (received) {
+      const [product] = await tx.select({ stock: products.stock }).from(products).where(eq(products.id, order.productId)).for("update");
+      if (product && product.stock < order.receivedQty) {
+        return { ok: false, errors: { [FORM_ERROR]:
+          `This order added ${order.receivedQty} copies but only ${product.stock} are left in stock, so some have already gone out. It can't be deleted.` } };
+      }
+      // A negative "print_receipt", not an "adjustment": the royalty ledger counts printed copies from the orders
+      // themselves, so an adjustment would take them off a second time.
+      await moveStock(tx, order.productId, -order.receivedQty, "print_receipt", `Print order ${order.number} deleted`);
+      await tx.delete(expenses).where(eq(expenses.printOrderId, id));
+    }
     await tx.delete(printOrders).where(eq(printOrders.id, id));
-    await noteBook(tx, order.productId, (b) => `Print order ${order.number} (${order.quantity} copies of "${b}") was deleted`);
-    await audit("delete", "print order", id, `Deleted print order ${order.number}`, tx);
+    await noteBook(tx, order.productId, (b) =>
+      `Print order ${order.number} (${received ? order.receivedQty : order.quantity} copies of "${b}") was deleted`
+    );
+    await audit(
+      "delete", "print order", id,
+      `Deleted print order ${order.number}${received ? `; removed ${order.receivedQty} copies from stock and its printing expense` : ""}`, tx
+    );
+    return { ok: true };
   });
-  refresh();
-  return { ok: true };
+  if (result.ok) refresh();
+  return result;
 }

@@ -7,7 +7,7 @@ import { users, type User } from "@/db/schema";
 import { verifyPassword } from "@/lib/auth/password";
 import { SESSION_COOKIE, SESSION_SECONDS, createToken } from "@/lib/auth/token";
 import { sessionFingerprint } from "@/lib/auth/current";
-import { nowStamp } from "@/lib/date";
+import { nowStamp, stampToMs } from "@/lib/date";
 import { FORM_ERROR, pickStrings, type ActionResult } from "@/lib/validation";
 import { parseLogin } from "@/lib/validation-users";
 
@@ -42,7 +42,7 @@ export async function login(input: unknown): Promise<ActionResult> {
     return wrong;
   }
   if (u.lockedUntil && u.lockedUntil > nowStamp()) {
-    const mins = Math.max(1, Math.ceil((Date.parse(u.lockedUntil.replace(" ", "T")) - Date.now()) / 60000));
+    const mins = Math.max(1, Math.ceil((stampToMs(u.lockedUntil) - Date.now()) / 60000));
     return { ok: false, errors: { [FORM_ERROR]: `Too many wrong attempts. Try again in ${mins} minute${mins === 1 ? "" : "s"}.` } };
   }
   if (!(await verifyPassword(value.password, u.passwordHash))) {

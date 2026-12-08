@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
@@ -12,22 +11,16 @@ interface Props {
   wide?: boolean;
 }
 
+/**
+ * Closes only from the cross (or a Cancel button inside). Clicking outside or pressing Escape does nothing,
+ * so a half-filled form is never lost by accident.
+ */
 export default function Modal({ open, title, onClose, children, wide }: Props) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
   if (!open || typeof document === "undefined") return null;
 
   // Drawn on <body> so it can't be trapped inside a parent (e.g. the header's blur effect) and always covers the screen.
   return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
       <div
         role="dialog"
         aria-modal="true"

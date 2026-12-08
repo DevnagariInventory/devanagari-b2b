@@ -5,6 +5,8 @@
 //   Net sold         = (shop/distributor sales + online/retail sales) - returns
 //   Closing stock    = opening stock + printed inward - (net sold + free/damaged) +/- stock corrections
 
+import { today } from "./date";
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export const ROYALTY_METHODS = ["mrp", "profit", "fixed"] as const;
@@ -123,8 +125,8 @@ export function buildLedger(input: {
   if (dates.length > 0) {
     // From the first month with anything in it; months in between with nothing still get a row.
     const last = dates[dates.length - 1].slice(0, 7);
-    const today = new Date().toISOString().slice(0, 7);
-    const wanted = to.slice(0, 7) < today ? to.slice(0, 7) : today;
+    const thisMonth = today().slice(0, 7);
+    const wanted = to.slice(0, 7) < thisMonth ? to.slice(0, 7) : thisMonth;
     const end = wanted > last ? wanted : last;
     for (let m = dates[0].slice(0, 7); m <= end; m = nextMonth(m)) {
       const mine = within.filter((f) => f.date.startsWith(m));

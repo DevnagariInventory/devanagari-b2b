@@ -206,7 +206,7 @@ export default async function MyRoyaltyPage({ searchParams }: { searchParams: Pr
   }
 
   const { author, books, ledger } = statement;
-  const history = await getAuthorHistory(author.id, books);
+  const history = await getAuthorHistory(author.id, books, from, to);
 
   return (
     <div className="space-y-6">
@@ -228,8 +228,8 @@ export default async function MyRoyaltyPage({ searchParams }: { searchParams: Pr
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Copies sold" value={num(ledger.totals.netSold)} icon={BookOpen} tone="purple" hint="After returns" />
-        <StatCard label="Royalty earned" value={formatINR(ledger.totals.earned)} icon={Coins} tone="blue" hint="In these dates" />
-        <StatCard label="Royalty paid" value={formatINR(ledger.totals.paid)} icon={Wallet} tone="green" hint="In these dates" />
+        <StatCard label="Royalty earned" value={formatINR(ledger.totals.earned)} icon={Coins} tone="blue" hint={`In these dates. Total till now: ${formatINR(statement.lifetime.earned)}`} />
+        <StatCard label="Royalty paid" value={formatINR(ledger.totals.paid)} icon={Wallet} tone="green" hint={`In these dates. Total till now: ${formatINR(statement.lifetime.paid)}`} />
         <StatCard
           label={ledger.balance < 0 ? "Paid in advance" : "Royalty due"}
           value={formatINR(Math.abs(ledger.balance))}
@@ -251,9 +251,9 @@ export default async function MyRoyaltyPage({ searchParams }: { searchParams: Pr
             content: (
               <Section
                 title="History of changes"
-                note="Every copy that moved and every change to your royalty, prices and print orders. Newest first."
+                note="Every copy that moved and every change to your royalty, prices and print orders in these dates. Newest first; change the dates above to see older ones."
                 head={["When", "What changed"]}
-                empty="No changes recorded yet."
+                empty="No changes in these dates."
                 rows={history.map((h) => [
                   <span key="d" className="whitespace-nowrap">{formatDate(h.date)}{h.time && `, ${h.time}`}</span>,
                   h.summary,

@@ -1,6 +1,6 @@
 // The change history an author may read. Two sources: this table for money, agreement, price and printing changes,
 // and the stock movements for every copy that moved. Summaries here must never carry costs or other people's data.
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, between, desc, eq, inArray } from "drizzle-orm";
 import { db } from "./index";
 import { authorHistory, products, stockMovements } from "./schema";
 import type { Runner } from "./stock";
@@ -35,7 +35,7 @@ function describe(m: Movement, book: string): string {
     case "sale_void": return `${copies} came back (${m.note})`;
     case "purchase": return `${copies} added to stock`;
     case "adjustment": return `Stock of "${book}" corrected by ${signed}`;
-    case "print_receipt": return `${copies} received from printing (${m.note})`;
+    case "print_receipt": return `${copies} ${m.quantity > 0 ? "received from printing" : "taken out of stock"} (${m.note})`;
     case "return": return `${copies} returned`;
     case "direct_sale": return `${copies} sold online or direct`;
     case "free": return `${copies} given as free or specimen copies`;
@@ -44,21 +44,23 @@ function describe(m: Movement, book: string): string {
   }
 }
 
-/** Newest first. `books` are the author's books. */
-export async function getAuthorHistory(authorId: number, books: { id: number; name: string }[], limit = 200) {
+/** Newest first, everything between the two dates (up to `limit` rows). `books` are the author's books. */
+export async function getAuthorHistory(
+  authorId: number, books: { id: number; name: string }[], from: string, to: string, limit = 2000
+) {
   const names = new Map(books.map((b) => [b.id, b.name]));
   const [changes, movements] = await Promise.all([
     db
       .select({ at: authorHistory.at, summary: authorHistory.summary })
       .from(authorHistory)
-      .where(eq(authorHistory.authorId, authorId))
+      .where(and(eq(authorHistory.authorId, authorId), between(authorHistory.at, from, `${to} 23:59:59`)))
       .orderBy(desc(authorHistory.at), desc(authorHistory.id))
       .limit(limit),
     names.size
       ? db
           .select()
           .from(stockMovements)
-          .where(inArray(stockMovements.productId, [...names.keys()]))
+          .where(and(inArray(stockMovements.productId, [...names.keys()]), between(stockMovements.date, from, to)))
           .orderBy(desc(stockMovements.date), desc(stockMovements.id))
           .limit(limit)
       : [],
