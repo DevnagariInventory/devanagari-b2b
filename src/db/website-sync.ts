@@ -166,12 +166,17 @@ export async function lastWebsiteSync() {
 }
 
 /** For pages: read the website if our copy is over an hour old (10 minutes after a failure). Never breaks the page. */
+let running = false; // several people opening the page together start only one read of the website
 export async function syncWebsiteIfStale() {
+  if (running) return;
+  running = true;
   try {
     const last = await lastWebsiteSync();
     if (last && Date.now() - stampToMs(last.at) < (last.ok ? 60 : 10) * 60_000) return;
     await syncWebsite();
   } catch (error) {
     console.error("Website sync skipped", error);
+  } finally {
+    running = false;
   }
 }

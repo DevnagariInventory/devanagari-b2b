@@ -4,6 +4,7 @@ import StatCard from "@/components/dashboard/StatCard";
 import PageHeader, { outlineBtn, primaryBtn, selectCls } from "@/components/ui/PageHeader";
 import { getAuthorHistory } from "@/db/author-history";
 import { getAuthorStatement, type AuthorStatement } from "@/db/royalty";
+import { after } from "next/server";
 import { syncWebsiteIfStale } from "@/db/website-sync";
 import { requireAuthor } from "@/lib/auth/current";
 import { formatDate, today } from "@/lib/date";
@@ -194,7 +195,7 @@ export default async function MyRoyaltyPage({ searchParams }: { searchParams: Pr
   const user = await requireAuthor();
   const sp = await searchParams;
   const { from, to } = statementRange(sp.from, sp.to);
-  await syncWebsiteIfStale(); // at most once an hour; the page still opens if the website can't be reached
+  after(syncWebsiteIfStale); // at most once an hour, after the page is sent; the page never waits for the website
   // Whose statement this is comes only from the signed-in account, never from the address bar.
   const statement = user.authorId === null ? null : await getAuthorStatement(user.authorId, from, to);
 

@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import RoyaltyView from "@/components/royalty/RoyaltyView";
 import { listProducts } from "@/db/queries";
 import { listBookEntries, listBookTerms, listRoyalty, listRoyaltyPayments } from "@/db/royalty";
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export default async function RoyaltyPage() {
   await requireAdmin();
-  await syncWebsiteIfStale();
+  after(syncWebsiteIfStale); // after the page is sent, so opening it never waits for the website
   const [rows, payments, entries, books, terms, website] = await Promise.all([
     listRoyalty(), listRoyaltyPayments(), listBookEntries(), listProducts(), listBookTerms(),
     lastWebsiteSync().catch(() => null),

@@ -85,6 +85,16 @@ export default function RoyaltyView({
       setWebsiteError(res.ok ? "" : (res.errors[FORM_ERROR] ?? "Could not read the website."));
     });
 
+  // Books sit under their author, authors in name order.
+  const byAuthor = [...terms]
+    .sort((a, b) => a.author.localeCompare(b.author) || a.name.localeCompare(b.name))
+    .reduce((groups, b) => {
+      const last = groups[groups.length - 1];
+      if (last && last.author === b.author) last.books.push(b);
+      else groups.push({ author: b.author, books: [b] });
+      return groups;
+    }, [] as { author: string; books: BookTermRow[] }[]);
+
   const totals = rows.reduce(
     (t, r) => ({ earned: t.earned + r.earned, paid: t.paid + r.paid, due: t.due + Math.max(r.due, 0) }),
     { earned: 0, paid: 0, due: 0 }
@@ -170,7 +180,7 @@ export default function RoyaltyView({
       </div>
 
       <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-        <h2 className="px-1 text-lg font-semibold">How each book earns</h2>
+        <h2 className="px-1 text-lg font-semibold">How each book earns, author by author</h2>
         <p className="mb-3 px-1 text-sm text-muted-foreground">
           MRP based, profit based or a fixed amount. A book with nothing set earns its author&apos;s % of MRP.
         </p>
@@ -178,17 +188,22 @@ export default function RoyaltyView({
           <table className="rtable w-full min-w-[760px] text-left text-base">
             <thead>
               <tr className="bg-muted text-sm uppercase tracking-wider text-muted-foreground">
-                {["Book", "Author", "Royalty now", "Per copy", "Changes"].map((h) => (
+                {["Book", "Royalty now", "Per copy", "Changes"].map((h) => (
                   <th key={h} className="whitespace-nowrap px-4 py-3 font-medium first:rounded-l-lg">{h}</th>
                 ))}
                 <th className="rounded-r-lg px-4 py-3" aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
-              {terms.map((b) => (
+              {byAuthor.flatMap((g) => [
+                <tr key={`author-${g.author}`} className="border-b border-border bg-muted/60">
+                  <td colSpan={5} className="px-4 py-2.5 text-left text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                    {g.author} · {g.books.length} {g.books.length === 1 ? "book" : "books"}
+                  </td>
+                </tr>,
+                ...g.books.map((b) => (
                 <tr key={b.id} className="border-b border-border align-top last:border-0 hover:bg-muted/50">
                   <td className="px-4 py-3 font-semibold">{b.name}</td>
-                  <td className="whitespace-nowrap px-4 py-3">{b.author}</td>
                   <td className="whitespace-nowrap px-4 py-3">{b.label}</td>
                   <td className="whitespace-nowrap px-4 py-3">{formatINR(b.perCopy)}</td>
                   <td className="px-4 py-3 text-sm text-muted-foreground">
@@ -212,10 +227,11 @@ export default function RoyaltyView({
                     </button>
                   </td>
                 </tr>
-              ))}
+                )),
+              ])}
               {terms.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">Link books to authors to set their royalty.</td>
+                  <td colSpan={5} className="px-4 py-10 text-center text-muted-foreground">Link books to authors to set their royalty.</td>
                 </tr>
               )}
             </tbody>
