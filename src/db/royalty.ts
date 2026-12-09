@@ -164,7 +164,7 @@ export async function listBookTerms() {
     db
       .select({
         id: products.id, name: products.name, mrp: products.mrp, price: products.price,
-        author: authors.name, percent: authors.royaltyPercent,
+        author: authors.name, authorId: authors.id, percent: authors.royaltyPercent,
       })
       .from(products)
       .innerJoin(authors, eq(authors.id, products.authorId))
@@ -178,6 +178,7 @@ export async function listBookTerms() {
       id: b.id,
       name: b.name,
       author: b.author,
+      authorId: b.authorId,
       method: now.method,
       value: now.value,
       cost: now.cost,

@@ -8,18 +8,18 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import DataForm, { type FieldDef } from "@/components/ui/DataForm";
 import PageHeader, { iconBtnDanger, outlineBtn, primaryBtn } from "@/components/ui/PageHeader";
 import StatCard from "@/components/dashboard/StatCard";
+import SetRoyaltyDialog from "./SetRoyaltyDialog";
 import {
-  addBookEntry, deleteBookEntry, deleteRoyaltyPayment, deleteRoyaltyTerm, payRoyalty, setRoyaltyTerm, syncWebsiteNow,
+  addBookEntry, deleteBookEntry, deleteRoyaltyPayment, deleteRoyaltyTerm, payRoyalty, syncWebsiteNow,
 } from "@/app/royalty/actions";
 import type { BookEntryRow, BookTermRow, RoyaltyPaymentRow, RoyaltyRow } from "@/db/royalty";
 import { formatDate, today } from "@/lib/date";
 import { formatINR } from "@/lib/format";
 import { cap } from "@/lib/labels";
 import { FORM_ERROR, PAYMENT_MODES } from "@/lib/validation";
-import { ROYALTY_METHODS } from "@/lib/royalty-math";
 import {
-  ENTRY_LABEL, ENTRY_TYPES, ROYALTY_METHOD_LABEL, parseBookEntry, parseRoyaltyPayment, parseRoyaltyTerm,
-  type BookEntryRaw, type RoyaltyPaymentRaw, type RoyaltyTermRaw,
+  ENTRY_LABEL, ENTRY_TYPES, parseBookEntry, parseRoyaltyPayment,
+  type BookEntryRaw, type RoyaltyPaymentRaw,
 } from "@/lib/validation-ops";
 
 const fields: FieldDef<keyof RoyaltyPaymentRaw>[] = [
@@ -28,16 +28,6 @@ const fields: FieldDef<keyof RoyaltyPaymentRaw>[] = [
   { key: "mode", label: "Payment mode *", type: "select", options: PAYMENT_MODES.map((m) => ({ value: m, label: cap(m) })) },
   { key: "reference", label: "Voucher / UTR / cheque no.", placeholder: "Optional" },
   { key: "note", label: "Remarks", placeholder: "Optional", full: true },
-];
-
-const termFields: FieldDef<keyof RoyaltyTermRaw>[] = [
-  {
-    key: "method", label: "Calculation *", type: "select", full: true,
-    options: ROYALTY_METHODS.map((m) => ({ value: m, label: ROYALTY_METHOD_LABEL[m] })),
-  },
-  { key: "value", label: "Percent, or ₹ per copy if fixed *", inputMode: "decimal" },
-  { key: "cost", label: "Cost per copy ₹ (profit based only)", inputMode: "decimal" },
-  { key: "effectiveFrom", label: "Applies to sales from *", type: "date", full: true },
 ];
 
 type BookOption = { id: number; name: string; sku: string; stock: number };
@@ -343,34 +333,7 @@ export default function RoyaltyView({
         )}
       </Modal>
 
-      <Modal open={setting !== null} title={setting ? `Royalty · ${setting.name}` : ""} onClose={() => setSetting(null)}>
-        {setting && (
-          <DataForm<RoyaltyTermRaw>
-            key={setting.id}
-            fields={termFields}
-            initial={{
-              method: setting.method,
-              value: String(setting.value),
-              cost: setting.cost ? String(setting.cost) : "",
-              effectiveFrom: today(),
-            }}
-            parse={parseRoyaltyTerm}
-            submitLabel="Save"
-            onCancel={() => setSetting(null)}
-            footerNote={
-              <p className="text-sm text-muted-foreground">
-                Sales before this date keep their old royalty. Pick an earlier date to recalculate them too. Profit means the
-                price a copy sold for, minus its cost.
-              </p>
-            }
-            onSubmit={async (raw) => {
-              const res = await setRoyaltyTerm(setting.id, raw);
-              if (res.ok) setSetting(null);
-              return res;
-            }}
-          />
-        )}
-      </Modal>
+      <SetRoyaltyDialog book={setting} onClose={() => setSetting(null)} />
 
       <ConfirmDialog
         open={removingTerm !== null}

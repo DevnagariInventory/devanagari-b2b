@@ -5,14 +5,24 @@ import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import AuthorForm from "./AuthorForm";
+import SetRoyaltyDialog from "@/components/royalty/SetRoyaltyDialog";
 import { createAuthor, deleteAuthor, updateAuthor } from "@/app/authors/actions";
+import type { BookTermRow } from "@/db/royalty";
 import type { Author } from "@/db/schema";
+import { formatINR } from "@/lib/format";
 
 type Dialog = { kind: "add" } | { kind: "edit"; row: Author } | { kind: "delete"; row: Author } | null;
 
-export default function AuthorsView({ authors }: { authors: Author[] }) {
+export default function AuthorsView({
+  authors, books, canSetRoyalty,
+}: {
+  authors: Author[];
+  books: BookTermRow[];
+  canSetRoyalty: boolean;
+}) {
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [setting, setSetting] = useState<BookTermRow | null>(null);
   const close = () => setDialog(null);
 
   const filtered = useMemo(() => {
@@ -62,8 +72,8 @@ export default function AuthorsView({ authors }: { authors: Author[] }) {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((a) => (
-                <tr key={a.id} className="border-b border-border last:border-0 hover:bg-muted/50">
+              {filtered.flatMap((a) => [
+                <tr key={a.id} className="hover:bg-muted/50">
                   <td className="px-4 py-4 font-semibold">{a.name}</td>
                   <td className="px-4 py-4">{a.mobile || "-"}</td>
                   <td className="px-4 py-4">{a.email || "-"}</td>
@@ -90,8 +100,38 @@ export default function AuthorsView({ authors }: { authors: Author[] }) {
                       </button>
                     </div>
                   </td>
-                </tr>
-              ))}
+                </tr>,
+                <tr key={`books-${a.id}`} className="border-b border-border last:border-0">
+                  <td colSpan={5} className="px-4 pb-4 pt-0">
+                    {(() => {
+                      const mine = books.filter((b) => b.authorId === a.id);
+                      if (mine.length === 0) return <p className="text-sm text-muted-foreground">No books linked to this author yet.</p>;
+                      return (
+                        <div className="divide-y divide-border rounded-xl bg-muted/40 px-3">
+                          {mine.map((b) => (
+                            <div key={b.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5 text-left">
+                              <span className="min-w-0 font-medium">{b.name}</span>
+                              <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                                <span className="text-sm text-muted-foreground">
+                                  {b.label} · {formatINR(b.perCopy)} per copy
+                                </span>
+                                {canSetRoyalty && (
+                                  <button
+                                    onClick={() => setSetting(b)}
+                                    className="h-9 whitespace-nowrap rounded-lg border border-border bg-card px-3 text-sm font-medium hover:border-primary hover:text-primary"
+                                  >
+                                    Set royalty
+                                  </button>
+                                )}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </td>
+                </tr>,
+              ])}
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={5} className="px-4 py-12 text-center text-muted-foreground">
@@ -103,6 +143,8 @@ export default function AuthorsView({ authors }: { authors: Author[] }) {
           </table>
         </div>
       </div>
+
+      <SetRoyaltyDialog book={setting} onClose={() => setSetting(null)} />
 
       <Modal open={dialog?.kind === "add"} title="Add Author" onClose={close}>
         <AuthorForm
