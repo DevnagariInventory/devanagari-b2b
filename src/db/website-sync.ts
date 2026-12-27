@@ -7,6 +7,7 @@ import { audit } from "./audit";
 import { noteBook } from "./author-history";
 import { authors, categories, products, webLinks, webSales, webSync } from "./schema";
 import type { Tx } from "./stock";
+import { copyWebsitePhotos } from "./website-photos";
 import { nowStamp, stampToMs, today } from "../lib/date";
 import { fetchWebsiteOnline, type WebOnline } from "../lib/website-online";
 
@@ -149,7 +150,8 @@ export async function syncWebsite(by = AUTOMATIC): Promise<{ ok: boolean; messag
   } else {
     try {
       const done = await db.transaction((tx) => applyWebsiteData(tx, data, by));
-      result = { ok: true, message: done.message };
+      const photos = await copyWebsitePhotos(data, by);
+      result = { ok: true, message: photos ? `${done.message}; ${photos} book photos added` : done.message };
     } catch (error) {
       console.error("Website sync failed", error);
       result = { ok: false, message: "Could not save the website sales. Nothing was changed." };
