@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { IndianRupee, Users, BookOpen, TrendingUp, ShoppingCart, AlertTriangle, Package } from "lucide-react";
-import StatCard from "@/components/dashboard/StatCard";
+import { IndianRupee } from "lucide-react";
+import { StatCards, StatCardsWithWebsite } from "@/components/dashboard/StatCards";
 import CollectionSummary from "@/components/dashboard/CollectionSummary";
 import SalesTrend from "@/components/dashboard/SalesTrend";
 import TopSellingBooks from "@/components/dashboard/TopSellingBooks";
@@ -9,7 +9,6 @@ import { DateRangeForm, QuickRanges } from "@/components/ui/DateFilter";
 import { getDashboard } from "@/db/dashboard";
 import { clampRange } from "@/lib/channel-math";
 import { formatDate, monthStart, today } from "@/lib/date";
-import { formatINR } from "@/lib/format";
 import { requireUser } from "@/lib/auth/current";
 import { isValidDate } from "@/lib/validation-ops";
 
@@ -35,8 +34,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     : range.from === range.to
       ? formatDate(range.from)
       : `${formatDate(range.from)} to ${formatDate(range.to)}`;
-  // Counts the filter does not change are marked, so they are not read as belonging to the chosen dates.
-  const now = range ? "In all, as of now" : undefined;
 
   return (
     <div className="space-y-6">
@@ -60,37 +57,18 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </div>
       {period && <p className="text-base text-muted-foreground">Showing {period}</p>}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {range ? (
-          <>
-            <StatCard label="Sales" value={formatINR(stats.totalRevenue)} icon={IndianRupee} tone="blue" />
-            <StatCard label="Orders" value={String(stats.totalOrders)} icon={ShoppingCart} tone="green" />
-            <StatCard label="Copies Sold" value={stats.copiesSold.toLocaleString("en-IN")} icon={Package} tone="purple" />
-            <StatCard label="Customers Billed" value={String(stats.buyers)} icon={Users} tone="amber" />
-          </>
-        ) : (
-          <>
-            <StatCard label="Today's Sales" value={formatINR(stats.todaysSales)} icon={TrendingUp} tone="blue" />
-            <StatCard label="Monthly Sales" value={formatINR(stats.monthlySales)} icon={IndianRupee} tone="green" />
-            <StatCard label="Total Revenue" value={formatINR(stats.totalRevenue)} icon={TrendingUp} tone="purple" />
-            <StatCard label="Total Orders" value={String(stats.totalOrders)} icon={ShoppingCart} tone="amber" />
-          </>
-        )}
-        <StatCard label="Customers" value={String(stats.customers)} icon={Users} tone="blue" hint={now} />
-        <StatCard label="Products" value={String(stats.products)} icon={BookOpen} tone="green" hint={now} />
-        <StatCard
-          label="Low Stock"
-          value={String(stats.lowStock)}
-          icon={AlertTriangle}
-          tone="amber"
-          hint={stats.lowStock === 0 ? "All good" : "Needs restocking"}
-        />
-        <StatCard label="Avg Order" value={formatINR(stats.avgOrder)} icon={TrendingUp} tone="purple" />
-      </div>
+      {user.role === "admin" ? (
+        // The B2B figures show at once; the website's are added when it answers.
+        <Suspense key={`cards ${period}`} fallback={<StatCards stats={stats} range={range} web="loading" />}>
+          <StatCardsWithWebsite stats={stats} range={range} />
+        </Suspense>
+      ) : (
+        <StatCards stats={stats} range={range} web="hidden" />
+      )}
 
       {user.role === "admin" && (
         // Loaded on its own, so a slow website never holds up the rest of the dashboard.
-        <Suspense key={period} fallback={<p className="text-base text-muted-foreground">Loading collection…</p>}>
+        <Suspense key={`bank ${period}`} fallback={<p className="text-base text-muted-foreground">Loading collection…</p>}>
           <CollectionSummary range={range} />
         </Suspense>
       )}

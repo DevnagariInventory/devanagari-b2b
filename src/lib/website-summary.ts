@@ -1,5 +1,7 @@
 // Reads the website's sales totals (no customer details). Server only: the secret must never reach the browser.
 
+import { cache } from "react";
+
 export interface WebDay { date: string; orders: number; sales: number; online: number; codReceived: number; codPending: number }
 export interface WebBookLine { date: string; title: string; isbn: string; quantity: number; amount: number }
 export type WebSummary = { ok: true; days: WebDay[]; books: WebBookLine[] } | { ok: false; reason: string };
@@ -79,7 +81,8 @@ export async function askWebsite(
   }
 }
 
-export async function fetchWebsiteSummary(from: string, to: string): Promise<WebSummary> {
-  const res = await askWebsite("summary", { from, to });
+/** Asked only once while a page is being made, even when several parts of it need the same dates. */
+export const fetchWebsiteSummary = cache(async (from: string, to: string): Promise<WebSummary> => {
+  const res = await askWebsite("summary", { from, to }, 20000); // the whole history takes the website several seconds
   return res.ok ? parseWebsiteSummary(res.body) : fail(res.reason);
-}
+});

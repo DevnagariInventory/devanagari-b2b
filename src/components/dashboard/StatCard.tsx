@@ -30,9 +30,11 @@ interface Props {
   icon: LucideIcon;
   tone: keyof typeof tones;
   hint?: string;
+  /** What the value is made of, one line each. */
+  parts?: { label: string; value: string }[];
 }
 
-export default function StatCard({ label, value, icon: Icon, tone, hint }: Props) {
+export default function StatCard({ label, value, icon: Icon, tone, hint, parts }: Props) {
   const t = tones[tone];
   return (
     <div className={`rounded-2xl border px-5 py-4 shadow-sm ${t.card}`}>
@@ -45,6 +47,16 @@ export default function StatCard({ label, value, icon: Icon, tone, hint }: Props
       <div className="mt-2">
         <FitValue value={value} max={32} />
         {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+        {parts && (
+          <dl className="mt-2 space-y-1 text-sm">
+            {parts.map((p) => (
+              <div key={p.label} className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">{p.label}</dt>
+                <dd className="whitespace-nowrap font-medium tabular-nums">{p.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </div>
     </div>
   );

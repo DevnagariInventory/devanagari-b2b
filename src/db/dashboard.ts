@@ -1,20 +1,38 @@
 import { and, between, count, countDistinct, desc, eq, sql } from "drizzle-orm";
 import { db } from "./index";
-import { customers, invoiceItems, invoices, products } from "./schema";
-import { bucketMoney, dailyMoney } from "../lib/channel-math";
-import { daysAgo, today } from "../lib/date";
+import { invoiceItems, invoices, products } from "./schema";
+import { MAX_RANGE_DAYS, bucketMoney, dailyMoney } from "../lib/channel-math";
+import { daysAgo, monthStart, today } from "../lib/date";
+import { fetchWebsiteSummary } from "../lib/website-summary";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Everything on the dashboard. With a range (inclusive, yyyy-mm-dd), sales figures cover only invoices dated in it. */
+/** What the website sold, for the cards that show B2B and website together. Null when it can't be read. */
+export async function getWebsiteStats(range: { from: string; to: string } | null) {
+  const t = today();
+  // Without a range: everything, as far back as the website will answer (3 years; it opened in September 2026).
+  const web = await fetchWebsiteSummary(range?.from ?? daysAgo(MAX_RANGE_DAYS - 1), range?.to ?? t);
+  if (!web.ok) return null;
+  const sales = (from: string, to: string) =>
+    round2(web.days.filter((d) => d.date >= from && d.date <= to).reduce((s, d) => s + d.sales, 0));
+  return {
+    sales: round2(web.days.reduce((s, d) => s + d.sales, 0)),
+    orders: web.days.reduce((s, d) => s + d.orders, 0),
+    copies: web.books.reduce((s, b) => s + b.quantity, 0),
+    todaysSales: sales(t, t),
+    monthlySales: sales(monthStart(), t),
+  };
+}
+export type WebsiteStats = NonNullable<Awaited<ReturnType<typeof getWebsiteStats>>>;
+
+/** The B2B figures on the dashboard. With a range (inclusive, yyyy-mm-dd), sales cover only invoices dated in it. */
 export async function getDashboard(range: { from: string; to: string } | null = null) {
   const t = today();
-  const monthStart = t.slice(0, 8) + "01";
   const inRange = range ? between(invoices.date, range.from, range.to) : undefined;
   // Without a range the trend shows the last 14 days.
   const trend = range ?? { from: daysAgo(13), to: t };
 
-  const [[sales], [{ n: copiesSold }], [{ n: customerCount }], [{ n: productCount }], [{ n: lowStock }], trendRows, topRows] =
+  const [[sales], [{ n: copiesSold }], [{ n: productCount }], [{ n: lowStock }], trendRows, topRows] =
     await Promise.all([
       db
         .select({
@@ -22,7 +40,7 @@ export async function getDashboard(range: { from: string; to: string } | null = 
           orders: count(),
           buyers: countDistinct(invoices.customerId),
           todays: sql<number>`coalesce(sum(case when ${invoices.date} = ${t} then ${invoices.total} end), 0)`.mapWith(Number),
-          monthly: sql<number>`coalesce(sum(case when ${invoices.date} >= ${monthStart} and ${invoices.date} <= ${t} then ${invoices.total} end), 0)`.mapWith(Number),
+          monthly: sql<number>`coalesce(sum(case when ${invoices.date} >= ${monthStart()} and ${invoices.date} <= ${t} then ${invoices.total} end), 0)`.mapWith(Number),
         })
         .from(invoices)
         .where(inRange),
@@ -31,7 +49,6 @@ export async function getDashboard(range: { from: string; to: string } | null = 
         .from(invoiceItems)
         .innerJoin(invoices, eq(invoices.id, invoiceItems.invoiceId))
         .where(inRange),
-      db.select({ n: count() }).from(customers),
       db.select({ n: count() }).from(products),
       db
         .select({ n: count() })
@@ -75,7 +92,6 @@ export async function getDashboard(range: { from: string; to: string } | null = 
       totalOrders: sales.orders,
       buyers: sales.buyers,
       copiesSold,
-      customers: customerCount,
       products: productCount,
       lowStock,
       avgOrder: sales.orders ? round2(sales.revenue / sales.orders) : 0,
@@ -84,3 +100,4 @@ export async function getDashboard(range: { from: string; to: string } | null = 
     topSellingBooks,
   };
 }
+export type DashboardStats = Awaited<ReturnType<typeof getDashboard>>["stats"];

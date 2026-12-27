@@ -10,7 +10,7 @@ interface Book {
 export default function TopSellingBooks({ books, period }: { books: Book[]; period?: string }) {
   return (
     <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-      <h2 className="text-lg font-semibold">Top Selling Books</h2>
+      <h2 className="text-lg font-semibold">B2B Top Selling Books</h2>
       <p className="text-base text-muted-foreground">{period ?? "All-time bestsellers"}</p>
       {books.length === 0 ? (
         <p className="mt-6 text-base text-muted-foreground">{period ? "No sales in this period." : "No sales yet."}</p>

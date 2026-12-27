@@ -22,7 +22,7 @@ export default function SalesTrend({ data, unit, period }: { data: Point[]; unit
 
   return (
     <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-      <h2 className="text-lg font-semibold">Sales Trend</h2>
+      <h2 className="text-lg font-semibold">B2B Sales Trend</h2>
       <p className="text-base text-muted-foreground">
         {period}, by {unit}{!hasSales && " · no sales in this period"}
       </p>
