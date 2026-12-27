@@ -49,7 +49,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   } else {
     // Start with one specific book (the "Create invoice" button on a product page).
     const p = products.find((x) => String(x.id) === product && x.status === "active");
-    if (p) initial.items = [{ ...blankLine, productId: String(p.id), rate: String(p.price), gstPercent: String(p.gst) }];
+    if (p) initial.items = [{ ...blankLine, productId: String(p.id), rate: String(p.mrp), gstPercent: String(p.gst) }];
   }
 
   return (
@@ -68,7 +68,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
           id: p.id,
           name: p.name,
           sku: p.sku,
-          price: p.price,
+          mrp: p.mrp,
           gst: p.gst,
           stock: p.stock,
           active: p.status === "active",

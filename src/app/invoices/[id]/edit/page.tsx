@@ -59,7 +59,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
           id: p.id,
           name: p.name,
           sku: p.sku,
-          price: p.price,
+          mrp: p.mrp,
           gst: p.gst,
           stock: p.stock,
           active: p.status === "active",

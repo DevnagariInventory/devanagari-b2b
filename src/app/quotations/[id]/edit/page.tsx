@@ -47,7 +47,7 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
           })),
         }}
         customers={allCustomers.map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))}
-        products={allProducts.map((p) => ({ id: p.id, name: p.name, sku: p.sku, price: p.price, gst: p.gst, stock: p.stock, active: p.status === "active" }))}
+        products={allProducts.map((p) => ({ id: p.id, name: p.name, sku: p.sku, mrp: p.mrp, gst: p.gst, stock: p.stock, active: p.status === "active" }))}
         heldQty={{}}
       />
     </div>

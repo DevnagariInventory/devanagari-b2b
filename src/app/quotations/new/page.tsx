@@ -41,7 +41,7 @@ export default async function NewQuotationPage({ searchParams }: { searchParams:
           items: [{ productId: "", quantity: "1", rate: "", discountPercent: "0", gstPercent: "0" }],
         }}
         customers={customers}
-        products={products.map((p) => ({ id: p.id, name: p.name, sku: p.sku, price: p.price, gst: p.gst, stock: p.stock, active: p.status === "active" }))}
+        products={products.map((p) => ({ id: p.id, name: p.name, sku: p.sku, mrp: p.mrp, gst: p.gst, stock: p.stock, active: p.status === "active" }))}
         heldQty={{}}
       />
     </div>

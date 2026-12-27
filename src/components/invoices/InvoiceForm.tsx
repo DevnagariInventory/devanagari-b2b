@@ -19,7 +19,7 @@ interface ProductOption {
   id: number;
   name: string;
   sku: string;
-  price: number;
+  mrp: number;
   gst: number;
   stock: number;
   active: boolean;
@@ -84,8 +84,9 @@ export default function InvoiceForm({ kind = "invoice", invoiceId, number, initi
 
   const pickProduct = (key: number, productId: string) => {
     const p = productById.get(Number(productId));
-    // Selecting a book fills in its price and GST; discount and quantity stay as typed.
-    setRow(key, p ? { productId, rate: String(p.price), gstPercent: String(p.gst) } : { productId });
+    // Selecting a book fills in its rate and GST; discount and quantity stay as typed.
+    // The rate starts at MRP (the list price, before discount) on both invoices and quotations.
+    setRow(key, p ? { productId, rate: String(p.mrp), gstPercent: String(p.gst) } : { productId });
   };
 
   const addRow = () =>
