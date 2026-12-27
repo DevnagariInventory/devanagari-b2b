@@ -1,6 +1,7 @@
 "use client";
 
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { BucketUnit } from "@/lib/channel-math";
 
 interface Point {
   date: string;
@@ -9,20 +10,27 @@ interface Point {
 
 const tick = { fontSize: 13, fill: "hsl(var(--muted-foreground))" };
 
-export default function SalesTrend({ data }: { data: Point[] }) {
+const label = (date: string, unit: BucketUnit) =>
+  new Date(date + "T00:00:00Z").toLocaleDateString("en-GB", {
+    timeZone: "UTC",
+    month: "short",
+    ...(unit === "month" ? { year: "2-digit" } : { day: "numeric" }),
+  });
+
+export default function SalesTrend({ data, unit, period }: { data: Point[]; unit: BucketUnit; period: string }) {
   const hasSales = data.some((d) => d.sales > 0);
 
   return (
     <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
       <h2 className="text-lg font-semibold">Sales Trend</h2>
       <p className="text-base text-muted-foreground">
-        Last 14 days{!hasSales && " · no sales in this period"}
+        {period}, by {unit}{!hasSales && " · no sales in this period"}
       </p>
       <div className="mt-4 h-[280px]">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 10, right: 16, bottom: 0, left: 0 }}>
             <CartesianGrid strokeDasharray="2 4" stroke="hsl(var(--border))" />
-            <XAxis dataKey="date" tick={tick} stroke="hsl(var(--border))" />
+            <XAxis dataKey="date" tickFormatter={(d) => label(String(d), unit)} minTickGap={12} tick={tick} stroke="hsl(var(--border))" />
             <YAxis
               domain={[0, (max: number) => Math.max(max, 1000)]}
               tick={tick}
@@ -30,6 +38,7 @@ export default function SalesTrend({ data }: { data: Point[] }) {
               allowDecimals={false}
             />
             <Tooltip
+              labelFormatter={(d) => (unit === "week" ? "Week from " : "") + label(String(d), unit)}
               contentStyle={{
                 background: "hsl(var(--card))",
                 border: "1px solid hsl(var(--border))",

@@ -69,10 +69,9 @@ const Sign = ({ children }: { children: string }) => (
   </span>
 );
 
-/** This month's money in the bank, by channel. Admin only: render it behind a role check. */
-export default async function CollectionSummary() {
-  const from = monthStart();
-  const to = today();
+/** Money in the bank by channel, for the chosen dates or else this month. Admin only: render it behind a role check. */
+export default async function CollectionSummary({ range }: { range: { from: string; to: string } | null }) {
+  const { from, to } = range ?? { from: monthStart(), to: today() };
   const r = await getCollections(from, to);
   const { b2b, b2c } = r;
   const b2bShare = r.totalBank > 0 ? Math.round((b2b.bank / r.totalBank) * 100) : 0;
@@ -82,12 +81,12 @@ export default async function CollectionSummary() {
     <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">Money in bank this month</h2>
+          <h2 className="text-lg font-semibold">{range ? "Money in bank" : "Money in bank this month"}</h2>
           <p className="text-sm text-muted-foreground">
             {formatDate(from)} to {formatDate(to)}
           </p>
         </div>
-        <Link href="/channels" className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-primary hover:bg-muted">
+        <Link href={`/channels?from=${from}&to=${to}`} className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-primary hover:bg-muted">
           See details
         </Link>
       </div>

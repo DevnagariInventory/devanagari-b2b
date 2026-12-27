@@ -4,12 +4,13 @@ import ChannelChart from "@/components/channels/ChannelChart";
 import OrdersByDay from "@/components/channels/OrdersByDay";
 import Tabs from "@/components/channels/Tabs";
 import FitValue from "@/components/ui/FitValue";
-import PageHeader, { outlineBtn, selectCls } from "@/components/ui/PageHeader";
+import { DateRangeForm, QuickRanges } from "@/components/ui/DateFilter";
+import PageHeader, { outlineBtn } from "@/components/ui/PageHeader";
 import { getChannelReport } from "@/db/channels";
 import { listOutstanding } from "@/db/payments";
 import { requireAdmin } from "@/lib/auth/current";
-import { addDays, bucketMoney, clampRange } from "@/lib/channel-math";
-import { daysAgo, formatDate, fyStart, monthStart, today } from "@/lib/date";
+import { bucketMoney, clampRange } from "@/lib/channel-math";
+import { formatDate, monthStart, today } from "@/lib/date";
 import { formatINR } from "@/lib/format";
 import { isValidDate } from "@/lib/validation-ops";
 
@@ -22,18 +23,6 @@ const row = "border-b border-border last:border-0";
 const num = "whitespace-nowrap px-4 py-3 text-right tabular-nums";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
-
-function presets() {
-  const t = today();
-  const lastMonthEnd = addDays(monthStart(), -1);
-  return [
-    { label: "Today", from: t, to: t },
-    { label: "7 days", from: daysAgo(6), to: t },
-    { label: "This month", from: monthStart(), to: t },
-    { label: "Last month", from: monthStart(lastMonthEnd), to: lastMonthEnd },
-    { label: "This year", from: fyStart(), to: t },
-  ];
-}
 
 const tones = {
   blue: "border-blue-200 bg-blue-50/60 dark:border-blue-500/20 dark:bg-blue-500/10",
@@ -198,31 +187,10 @@ export default async function ChannelsPage({ searchParams }: { searchParams: Pro
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Finance" title="Sales Channels">
-        {/* The key makes the date boxes follow when a quick range is clicked. */}
-        <form key={query} className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
-          <input type="date" name="from" defaultValue={from} aria-label="From date" className={`${selectCls} min-w-0`} />
-          <input type="date" name="to" defaultValue={to} aria-label="To date" className={`${selectCls} min-w-0`} />
-          <button className="col-span-2 h-11 rounded-lg bg-primary px-5 text-base font-medium text-primary-foreground hover:opacity-90">Show</button>
-        </form>
+        <DateRangeForm from={from} to={to} />
       </PageHeader>
 
-      <nav aria-label="Quick date ranges" className="flex flex-wrap gap-2">
-        {presets().map((p) => {
-          const active = p.from === from && p.to === to;
-          return (
-            <Link
-              key={p.label}
-              href={`/channels?from=${p.from}&to=${p.to}`}
-              aria-current={active ? "page" : undefined}
-              className={`rounded-full border px-4 py-2 text-sm font-medium ${
-                active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-muted"
-              }`}
-            >
-              {p.label}
-            </Link>
-          );
-        })}
-      </nav>
+      <QuickRanges path="/channels" from={from} to={to} />
 
       {r.problem && (
         <p role="alert" className="rounded-lg bg-amber-500/10 px-4 py-3 text-base text-amber-700 dark:text-amber-400">
